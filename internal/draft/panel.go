@@ -104,6 +104,11 @@ func rate(f metrics.Family, suffix string) string {
 		extra = append(extra, k)
 	}
 	slices.Sort(extra)
+	for i, label := range extra {
+		if strings.EqualFold(label, "Inf") || strings.EqualFold(label, "NaN") {
+			extra[i] = strconv.Quote(label)
+		}
+	}
 	group := append([]string{"instance"}, extra...)
 	if suffix == "_bucket" {
 		group = append(group, "le")
