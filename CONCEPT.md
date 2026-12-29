@@ -22,10 +22,18 @@ Service developers write queries and describe what a change in a metric means. O
 
 The local `build` command reads one or more specs. It checks the fields, lays out panels and writes one read-only Grafana dashboard per UID. If a spec is invalid, it writes no files.
 
+### Check committed dashboards
+
+`check` compares committed bytes with a fresh render in memory. It [parses PromQL](decisions/0002-parse-promql-with-prometheus.md) and compares references across dashboards with one application snapshot. It needs no Prometheus server. A single snapshot cannot establish query results or the labels added during scraping.
+
+### Eingecheckte Dashboards prüfen
+
+`check` erzeugt das JSON im Speicher und vergleicht es mit den Dateien im Repository. Der Befehl prüft PromQL und gleicht die Metriknamen aller Dashboards mit einer Aufnahme der Anwendung ab. Dafür brauchst du keinen Prometheus-Server. Abfrageergebnisse und Labels, die erst beim Abruf hinzukommen, lassen sich so nicht prüfen. Nur bei einer HTTP(S)-URL ruft der Befehl Metriken über das Netz ab.
+
 ## What it does not do
 
 - Delivery stays with the provisioning tool that already manages the Grafana instance. dashsmith needs no Grafana credentials.
-- No server runs between builds. The build needs only local files and sends no telemetry. Only an explicit HTTP(S) source triggers a request during drafting.
+- No server runs between builds. The build needs only local files and sends no telemetry. Only an explicit HTTP(S) source triggers a request during drafting or checking.
 - Log panels need a different query language and data source. The spec covers Prometheus queries only.
 - No language model chooses queries. Authors control the expressions that reach Grafana.
 

@@ -123,6 +123,19 @@ Either command creates `example-service.yaml` and refuses to overwrite it.
 
 Wähle oben den Befehl für eine Datei oder den für eine URL. Beide legen `example-service.yaml` an und brechen ab, wenn die Datei schon existiert. Behalte die UID bei und prüfe den Entwurf vor dem Build. Die [Befehlsreferenz](docs/de/02.reference/2.commands.md#dashsmith-init) zeigt, wie du Titel und Dateinamen änderst.
 
+## 🔍 Check committed dashboards
+
+Run one of these commands before rebuilding. The [CI guide](docs/01.getting-started/2.check.md) explains how to fix stale JSON, invalid PromQL and differences between queries and exposed metrics. Both commands leave files unchanged. Only the URL example uses the network.
+
+```sh
+dashsmith check --metrics service.prom -o dashboards service.yaml
+dashsmith check --metrics http://localhost:8080/metrics -o dashboards service.yaml
+```
+
+### Eingecheckte Dashboards prüfen
+
+Wähle vor dem Build einen der beiden Befehle. Beide lesen die Dateien, ohne sie zu ändern. Nur mit einer URL ruft dashsmith Metriken über das Netz ab. Die [CI-Anleitung](docs/de/01.getting-started/2.check.md) hilft bei veraltetem JSON, ungültigem PromQL und Abweichungen zwischen Abfragen und erfassten Metriken.
+
 ## 📚 Documentation
 
 [First dashboard](docs/01.getting-started/1.first-dashboard.md) · [Spec](docs/02.reference/1.spec.md) · [Commands](docs/02.reference/2.commands.md) · [Deutsch](docs/de/01.getting-started/1.first-dashboard.md)

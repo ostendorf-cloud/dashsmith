@@ -1,0 +1,13 @@
+uid: service
+title: Service
+description: Is traffic reaching the service?
+rows:
+  - title: Traffic
+    panels:
+      - type: timeseries
+        title: Requests
+        description: Requests per second
+        unit: reqps
+        queries:
+          - expr: rate(requests_total)
+selector_metric: requests_total
