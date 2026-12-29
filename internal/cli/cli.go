@@ -49,7 +49,7 @@ func command(ctx context.Context, version string, code *int) *cobra.Command {
 		},
 	}
 	build.Flags().StringVarP(&dir, "output-dir", "o", ".", "directory for generated dashboards")
-	root.AddCommand(build)
+	root.AddCommand(build, initCommand(ctx, code))
 	return root
 }
 

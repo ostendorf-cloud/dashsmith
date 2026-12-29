@@ -1,0 +1,23 @@
+# TYPE example_build_info gauge
+example_build_info{version="v1"} 1
+# HELP http_requests_total   Requests: "ok"\nAll routes.
+# TYPE http_requests_total counter
+http_requests_total{status="200",method="GET",otel_scope_name="svc",instance="local"} 7 1000
+http_requests_total{status="404",method="POST"} 3
+# TYPE http_duration_seconds histogram
+http_duration_seconds_bucket{le="1",method="GET"} 2
+http_duration_seconds_bucket{le="+Inf",method="GET"} 3
+http_duration_seconds_count{method="GET"} 3
+http_duration_seconds_sum{method="GET"} 4
+# TYPE cache_timestamp_seconds gauge
+cache_timestamp_seconds 1
+cache_hits_total 2
+cache_ratio 0.5
+cache_bytes 5
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total 4
+process_resident_memory_bytes 100
+go_goroutines 2
+process_open_fds 4
+process_virtual_memory_bytes 1000
+go_threads 4

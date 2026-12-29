@@ -10,12 +10,22 @@ Service developers write queries and describe what a change in a metric means. O
 
 ## What it does
 
+### Draft from metrics
+
+`init` drafts editable YAML from one saved or live snapshot. Only exposed series can influence the draft. Authors review the grouping, units and PromQL before building.
+
+### Entwurf aus Metriken
+
+`init` erstellt einen YAML-Entwurf aus einer Datei oder einer aktuellen Abfrage des Metrikendpunkts. Nur die erfassten Zeitreihen fließen ein. Vor dem Build prüfst du Gruppierung, Einheiten und PromQL.
+
+### Build
+
 The local `build` command reads one or more specs. It checks the fields, lays out panels and writes one read-only Grafana dashboard per UID. If a spec is invalid, it writes no files.
 
 ## What it does not do
 
 - Delivery stays with the provisioning tool that already manages the Grafana instance. dashsmith needs no Grafana credentials.
-- No server runs between builds. The command needs only local files and sends no telemetry.
+- No server runs between builds. The build needs only local files and sends no telemetry. Only an explicit HTTP(S) source triggers a request during drafting.
 - Log panels need a different query language and data source. The spec covers Prometheus queries only.
 - No language model chooses queries. Authors control the expressions that reach Grafana.
 

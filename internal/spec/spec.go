@@ -17,9 +17,12 @@ import (
 
 // Dashboard holds a complete dashboard with defaults applied.
 type Dashboard struct {
-	UID, Title, Description, Refresh, TimeFrom, SelectorMetric string
-	Tags                                                       []string
-	Rows                                                       []Row
+	UID, Title, Description string
+	Tags                    []string `yaml:",omitempty"`
+	Refresh                 string   `yaml:",omitempty"`
+	TimeFrom                string   `yaml:"time_from,omitempty"`
+	SelectorMetric          string   `yaml:"selector_metric,omitempty"`
+	Rows                    []Row
 }
 
 // Row groups panels under a heading.
@@ -31,17 +34,24 @@ type Row struct {
 // Panel describes one visualization and its size in grid units.
 type Panel struct {
 	Type, Title, Description, Unit string
-	Width, Height                  uint32
+	Width                          uint32 `yaml:",omitempty"`
+	Height                         uint32 `yaml:",omitempty"`
 	Queries                        []Query
 }
 
 // Query pairs a PromQL expression with an optional legend.
-type Query struct{ Expr, Legend string }
+type Query struct {
+	Expr   string
+	Legend string `yaml:",omitempty"`
+}
 
 // PanelTypes lists the supported Grafana visualizations.
 func PanelTypes() []string { return []string{"stat", "timeseries", "table"} }
 
 var uidPattern = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,39}$")
+
+// ValidUID checks the dashboard identifier before it is used as a filename.
+func ValidUID(uid string) bool { return uidPattern.MatchString(uid) }
 
 // Load checks one YAML document and reports field errors together.
 func Load(file string, data []byte) (Dashboard, error) {
@@ -168,7 +178,7 @@ func (f field) dashboard() Dashboard {
 		UID: m["uid"].required(), Title: m["title"].required(), Description: m["description"].required(),
 		Refresh: m["refresh"].value("1m"), TimeFrom: m["time_from"].value("now-6h"), SelectorMetric: m["selector_metric"].value("up"),
 	}
-	if d.UID != "" && !uidPattern.MatchString(d.UID) {
+	if d.UID != "" && !ValidUID(d.UID) {
 		m["uid"].problem("must match " + uidPattern.String())
 	}
 	for _, t := range m["tags"].items(0, 0) {

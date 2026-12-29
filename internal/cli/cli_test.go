@@ -8,12 +8,15 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/spf13/cobra"
 
+	"github.com/ostendorf-cloud/dashsmith/internal/draft"
+	"github.com/ostendorf-cloud/dashsmith/internal/metrics"
 	"github.com/ostendorf-cloud/dashsmith/internal/spec"
 )
 
@@ -117,19 +120,32 @@ func TestBuild(t *testing.T) {
 
 func TestReference(t *testing.T) {
 	t.Parallel()
-	build, _, err := command(t.Context(), "dev", new(int)).Find([]string{"build"})
-	if err != nil {
-		t.Fatal(err)
-	}
 	var flags []string
-	for _, match := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(build.Flags().FlagUsages(), -1) {
-		f := build.Flags().Lookup(match[2:])
-		flags = append(flags, fmt.Sprintf("| `%s` | `-%s` | %s | `%s` |", match, f.Shorthand, f.Value.Type(), f.DefValue))
+	for _, name := range []string{"build", "init"} {
+		cmd, _, err := command(t.Context(), "dev", new(int)).Find([]string{name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(cmd.Flags().FlagUsages(), -1) {
+			f := cmd.Flags().Lookup(match[2:])
+			short, def := "-", "-"
+			if f.Shorthand != "" {
+				short = fmt.Sprintf("`-%s`", f.Shorthand)
+			}
+			if f.DefValue != "" {
+				def = fmt.Sprintf("`%s`", f.DefValue)
+			}
+			flags = append(flags, fmt.Sprintf("| `%s` | %s | %s | %s |", match, short, f.Value.Type(), def))
+		}
 	}
 	for _, root := range []string{"../../docs", "../../docs/de"} {
 		commands, err := os.ReadFile(filepath.Join(root, "02.reference/2.commands.md"))
 		if err != nil {
 			t.Fatal(err)
+		}
+		limits := fmt.Sprintf("| %d MiB | %d KiB | %d | %d | %d | %d MiB | %d KiB |", metrics.MaxSnapshotMiB, metrics.MaxLineKiB, metrics.MaxSamples, metrics.MaxLabels, metrics.MaxMetadata, metrics.MaxNamesMiB, draft.MaxDraftKiB)
+		if !bytes.Contains(commands, []byte(limits)) {
+			t.Errorf("%s missing init limits %s", root, limits)
 		}
 		got := regexp.MustCompile("(?m)^\\| `--[^|]+\\|[^|]+\\|[^|]+\\|[^|]+\\|").FindAllString(string(commands), -1)
 		if diff := cmp.Diff(flags, got); diff != "" {
@@ -181,4 +197,158 @@ func TestBuildSymlinkParent(t *testing.T) {
 			t.Errorf("unexpected output in parent directory: %v", err)
 		}
 	})
+}
+
+func TestInit(t *testing.T) {
+	source, err := filepath.Abs("../draft/testdata/service.prom")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	run(t, 0, "init", "--uid", "example-service", source)
+	want, err := os.ReadFile(source + ".yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "example-service.yaml"
+	if err := os.Symlink(path, "link"); err != nil {
+		t.Fatal(err)
+	}
+	for _, dest := range []string{path, "link"} {
+		if msg := run(t, 1, "init", "--uid", "other", "--output", dest, source); !strings.Contains(msg, "create draft") {
+			t.Error(msg)
+		}
+		got, err := os.ReadFile(dest)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatal(dest, err)
+		}
+	}
+	if target, err := os.Readlink("link"); err != nil || target != path {
+		t.Fatal(target, err)
+	}
+}
+
+func TestInitDiagnostics(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	input, output := filepath.Join(dir, "input"), filepath.Join(dir, "custom.yaml")
+	if err := os.WriteFile(input, []byte("# TYPE app_total gauge\napp_total 1\napp_bytes 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, stderr bytes.Buffer
+	if code := Run(t.Context(), []string{"init", "--uid", "demo", "--title", "My title", "--output", output, input}, "dev", &out, &stderr); code != 0 || !strings.Contains(stderr.String(), "skip app_total") || out.Len() != 0 {
+		t.Fatal(code, stderr.String(), out.String())
+	}
+	b, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := spec.Load(output, b)
+	if err != nil || d.UID != "demo" || d.Title != "My title" {
+		t.Fatal(d, err)
+	}
+}
+
+func TestInitFailures(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		code   int
+		reason string
+	}{
+		{"no uid", []string{"input"}, 2, "--uid"},
+		{"unsafe", []string{"--uid", "../x", "input"}, 2, "--uid"},
+		{"missing", []string{"--uid", "demo"}, 2, "arg"},
+		{"extra", []string{"--uid", "demo", "input", "extra"}, 2, "arg"},
+		{"unknown", []string{"--bad"}, 2, "unknown flag"},
+		{"empty title", []string{"--uid", "demo", "--title=", "input"}, 2, "--title"},
+		{"read", []string{"--uid", "demo", "missing"}, 1, "open snapshot"},
+		{"malformed", []string{"--uid", "demo", "bad"}, 1, "malformed"},
+		{"duplicate metadata", []string{"--uid", "demo", "duplicate"}, 1, "duplicate"},
+		{"no panels", []string{"--uid", "demo", "empty"}, 1, "no usable panels"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "draft.yaml")
+			for name, data := range map[string]string{"duplicate": "# TYPE x counter\n# TYPE x gauge\nx 1\n", "bad": "not metrics", "empty": "go_threads 1\n"} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if tc.args[len(tc.args)-1] == name {
+					tc.args[len(tc.args)-1] = filepath.Join(dir, name)
+				}
+			}
+			msg := run(t, tc.code, append([]string{"init", "--output", path}, tc.args...)...)
+			if !strings.Contains(msg, tc.reason) {
+				t.Error(msg)
+			}
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				t.Error("unexpected output", err)
+			}
+		})
+	}
+}
+
+func TestInitBudget(t *testing.T) {
+	// Measure allocations without parallel tests running in this process.
+	for _, tc := range []struct {
+		name, line, limit string
+		count             int
+	}{
+		{"series", "x%d 1", "10000 samples", 30000},
+		{"labels", "x%d{a=\"1\",b=\"2\",c=\"3\",d=\"4\",e=\"5\",f=\"6\"} 1", "50000 labels", 8400},
+		{"metadata", "# TYPE x%d gauge", "10000 metadata names", 10001},
+		{"line", "x%d" + strings.Repeat("a", 16<<10) + " 1", "16 KiB", 1},
+		{"names", "x%d" + strings.Repeat("a", 1024) + " 1", "2 MiB", 2048},
+		{"draft", "x%d 1", "768 KiB", 5000},
+		{"encoded", "# HELP x%[1]d " + strings.Repeat("a\\n", 3000) + "\nx%[1]d 1", "768 KiB", 25},
+		{"description", "# HELP x%[1]d " + strings.Repeat("a", 12000) + "\nx%[1]d 1", "768 KiB", 100},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			in, out := filepath.Join(dir, "metrics"), filepath.Join(dir, "draft.yaml")
+			var input bytes.Buffer
+			for i := range tc.count {
+				fmt.Fprintf(&input, tc.line+"\n", i)
+			}
+			if err := os.WriteFile(in, input.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			msg := run(t, 1, "init", "--uid", "example", "--output", out, in)
+			runtime.ReadMemStats(&after)
+			if allocated := after.TotalAlloc - before.TotalAlloc; allocated >= 128<<20 {
+				t.Errorf("allocated %d bytes before refusal", allocated)
+			}
+			if !strings.Contains(msg, tc.limit) || !strings.Contains(msg, "reduce") {
+				t.Error(msg)
+			}
+			if _, err := os.Lstat(out); !os.IsNotExist(err) {
+				t.Error("unexpected output", err)
+			}
+		})
+	}
+}
+
+func TestInitAtSampleAndLabelLimits(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "metrics"), filepath.Join(dir, "draft.yaml")
+	var input bytes.Buffer
+	for i := range metrics.MaxSamples {
+		fmt.Fprintf(&input, "app_requests_total{a=\"1\",b=\"2\",c=\"3\",d=\"4\",id=\"%d\"} 1\n", i)
+	}
+	if err := os.WriteFile(in, input.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(t, 0, "init", "--uid", "example", "--output", out, in)
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte("sum by (instance, a, b, c, d)")) {
+		t.Error(string(data))
+	}
 }
