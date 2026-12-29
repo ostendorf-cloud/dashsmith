@@ -88,5 +88,17 @@
     "**/*.go",
     "go.mod",
     "go.sum"
+  ],
+  "goreleaser": [
+    ".goreleaser.yaml"
+  ],
+  "release-build": [
+    ".goreleaser.yaml",
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
   ]
 }

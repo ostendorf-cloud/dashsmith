@@ -25,6 +25,8 @@ tasks:
       - check:go-mod
       - check:go-test
       - check:go-vuln
+      - check:goreleaser
+      - check:release-build
       - check:gitignore
       - check:license-headers
       - check:license-spdx
@@ -175,3 +177,13 @@ tasks:
     desc: Run govulncheck ./...
     cmds:
       - govulncheck ./...
+
+  check:goreleaser:
+    desc: Validate the GoReleaser configuration
+    cmds:
+      - goreleaser check
+
+  check:release-build:
+    desc: Build unsigned snapshot archives for every platform
+    cmds:
+      - goreleaser release --snapshot --clean --skip=sign
