@@ -5,6 +5,8 @@ tags: [example]                       # optional
 refresh: 1m                           # optional, default 1m
 time_from: now-6h                     # optional, default now-6h
 selector_metric: example_build_info   # optional, default up
+ignored_metrics: [go_*, process_*]
+external_metrics: [proxy_requests_total]
 rows:
   - title: Traffic
     panels:

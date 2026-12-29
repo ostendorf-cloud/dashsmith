@@ -45,6 +45,9 @@ func TestGolden(t *testing.T) {
 			golden := path + ".yaml"
 			for i, input := range []string{string(b), string(b), reordered} {
 				got, warnings, err := generate(t, tc.uid, input)
+				if strings.Contains(string(got), "ignored_metrics:") || strings.Contains(string(got), "external_metrics:") {
+					t.Fatal("draft includes check exceptions")
+				}
 				if err != nil || len(warnings) > 0 {
 					t.Fatal(err, warnings)
 				}

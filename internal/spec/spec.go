@@ -22,6 +22,8 @@ type Dashboard struct {
 	Refresh                 string   `yaml:",omitempty"`
 	TimeFrom                string   `yaml:"time_from,omitempty"`
 	SelectorMetric          string   `yaml:"selector_metric,omitempty"`
+	IgnoredMetrics          []string `yaml:"ignored_metrics,omitempty"`
+	ExternalMetrics         []string `yaml:"external_metrics,omitempty"`
 	Rows                    []Row
 }
 
@@ -172,9 +174,28 @@ func (f field) dimension(fallback, max uint32) uint32 {
 	return n
 }
 
+var metricPattern = regexp.MustCompile(`^[a-zA-Z_:*][a-zA-Z0-9_:*]*$`)
+
+func (f field) patterns() []string {
+	var patterns []string
+	for _, item := range f.items(0, 0) {
+		value := item.value("")
+		if item.node.ShortTag() != "!!str" {
+			continue
+		}
+		if !metricPattern.MatchString(value) {
+			item.problem("expected metric name or pattern with *")
+			continue
+		}
+		patterns = append(patterns, value)
+	}
+	return patterns
+}
+
 func (f field) dashboard() Dashboard {
-	m := f.object("uid", "title", "description", "tags", "refresh", "time_from", "selector_metric", "rows")
+	m := f.object("uid", "title", "description", "tags", "refresh", "time_from", "selector_metric", "ignored_metrics", "external_metrics", "rows")
 	d := Dashboard{
+		IgnoredMetrics: m["ignored_metrics"].patterns(), ExternalMetrics: m["external_metrics"].patterns(),
 		UID: m["uid"].required(), Title: m["title"].required(), Description: m["description"].required(),
 		Refresh: m["refresh"].value("1m"), TimeFrom: m["time_from"].value("now-6h"), SelectorMetric: m["selector_metric"].value("up"),
 	}
