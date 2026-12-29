@@ -68,13 +68,30 @@ class Affected(unittest.TestCase):
 
 
 class CheckJobs(unittest.TestCase):
+    def test_dependency_review_runs_on_every_pull_request(self) -> None:
+        workflow = ROOT / ".github" / "workflows" / "check.yaml"
+        jobs = workflow.read_text(encoding="utf-8").partition("\njobs:\n")[2]
+        job = re.split(
+            r"^  [\w-]+:",
+            jobs.partition("\n  dependency-review:\n")[2],
+            maxsplit=1,
+            flags=re.MULTILINE,
+        )[0]
+        self.assertIn("    if: github.event_name == 'pull_request'", job.splitlines())
+        self.assertNotIn("needs:", job)
+        self.assertRegex(job, r"uses: actions/dependency-review-action@[0-9a-f]{40} ")
+        self.assertIn("fail-on-severity: low", job)
+
     def test_every_path_selected_job_has_a_key_in_the_map(self) -> None:
         workflow = ROOT / ".github" / "workflows" / "check.yaml"
         jobs = workflow.read_text(encoding="utf-8").partition("\njobs:\n")[2]
         ids = set(re.findall(r"^  ([A-Za-z0-9_-]+):[ \t]*$", jobs, re.MULTILINE))
         self.assertIn("affected", ids)
         self.assertEqual(
-            ids - {"affected", "commit-signatures"} - set(affected_checks.load_map(ROOT)), set()
+            ids
+            - {"affected", "commit-signatures", "dependency-review"}
+            - set(affected_checks.load_map(ROOT)),
+            set(),
         )
 
 

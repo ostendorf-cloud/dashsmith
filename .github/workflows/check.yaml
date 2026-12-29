@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# One job per check, named like the check. Each job runs exactly one task, the same one a person
-# runs locally. The commit-signatures job runs independently on every workflow run.
+# One job per check, named like the check. The commit-signatures job runs independently
+# on every workflow run. Dependency review runs directly on every pull request.
 # The affected job selects mapped checks by changed path. It selects all mapped checks
 # on pushes to main and on release pull requests from release-me/main in this repository.
 # If affected fails, jobs ignore the path filter. Event conditions still apply.
@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The one job that runs no task: it reads .github/affected-checks*.json, see the script.
+  # Read .github/affected-checks*.json, see the script.
   affected:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -51,6 +51,16 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: low
+          license-check: false
 
   actions-lint:
     needs: affected
