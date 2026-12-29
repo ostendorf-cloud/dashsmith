@@ -148,3 +148,32 @@ func TestIncompleteHistogram(t *testing.T) {
 		}
 	}
 }
+
+func TestMismatchedComponents(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, input, warning string }{
+		{"histogram", `# TYPE h histogram
+h_bucket{method="GET",le="1"} 1
+h_bucket{method="POST",le="+Inf"} 1
+`, "skip h: expected a finite histogram bound and +Inf"},
+		{"summary", `# TYPE s summary
+s_sum{route="a"} 1
+s_count{route="b"} 1
+`, "skip s: missing quantiles or summary sum and count"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, warnings, err := generate(t, "demo", tc.input)
+			if err == nil || !strings.Contains(err.Error(), "no usable panels") || b != nil || !cmp.Equal(warnings, []string{tc.warning}) {
+				t.Fatal(string(b), warnings, err)
+			}
+			b, warnings, err = generate(t, "demo", tc.input+"working 1\n")
+			if err != nil || !cmp.Equal(warnings, []string{tc.warning}) {
+				t.Fatal(string(b), warnings, err)
+			}
+			d, err := spec.Load("draft", b)
+			if err != nil || len(d.Rows) != 1 || d.Rows[0].Title != "Working" {
+				t.Fatal(string(b), err)
+			}
+		})
+	}
+}

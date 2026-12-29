@@ -46,6 +46,15 @@ func usableBounds(bounds map[string]bool) bool {
 	return finite && terminal
 }
 
+func pairedSummary(f metrics.Family) bool {
+	for _, group := range f.Groups {
+		if !group.Sum || !group.Count {
+			return false
+		}
+	}
+	return len(f.Groups) > 0
+}
+
 func panel(f metrics.Family) (spec.Panel, string) {
 	name := f.Name
 	total := strings.HasSuffix(name, "_total")
@@ -59,8 +68,10 @@ func panel(f metrics.Family) (spec.Panel, string) {
 		if !f.Samples[name+"_bucket"] || len(f.Values["le"]) == 0 {
 			return spec.Panel{}, "missing histogram buckets"
 		}
-		if !usableBounds(f.Values["le"]) {
-			return spec.Panel{}, "expected a finite histogram bound and +Inf"
+		for _, group := range f.Groups {
+			if !usableBounds(group.Bounds) {
+				return spec.Panel{}, "expected a finite histogram bound and +Inf"
+			}
 		}
 		op = "p95"
 		expr = "histogram_quantile(0.95, " + rate(f, "_bucket") + ")"
@@ -68,7 +79,7 @@ func panel(f metrics.Family) (spec.Panel, string) {
 		switch {
 		case f.Samples[name] && len(f.Values["quantile"]) > 0:
 			op = "quantiles"
-		case f.Samples[name+"_sum"] && f.Samples[name+"_count"]:
+		case pairedSummary(f):
 			op = "mean"
 			expr = rate(f, "_sum") + " / " + rate(f, "_count")
 		default:

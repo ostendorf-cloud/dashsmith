@@ -20,6 +20,13 @@ type Family struct {
 	Name, Type, Help, Unit string
 	Samples                map[string]bool
 	Values                 map[string]map[string]bool
+	Groups                 map[string]*Components
+}
+
+// Components records related series for one label set, excluding the metric name and bucket bound.
+type Components struct {
+	Bounds     map[string]bool
+	Sum, Count bool
 }
 
 func parse(b []byte, media string) ([]Family, error) {
@@ -37,7 +44,7 @@ func parse(b []byte, media string) ([]Family, error) {
 	}
 	seen := map[declaration]bool{}
 	metadata := map[string]*Family{}
-	samples := map[string]*Family{}
+	samples := map[string][]labels.Labels{}
 	for {
 		entry, err := p.Next()
 		if errors.Is(err, io.EOF) {
@@ -67,13 +74,7 @@ func parse(b []byte, media string) ([]Family, error) {
 			if _, dup := ls.HasDuplicateLabelNames(); name == "" || dup || !ls.IsValid(model.LegacyValidation) {
 				return nil, errors.New("invalid series name or labels")
 			}
-			f := family(samples, name)
-			ls.Range(func(l labels.Label) {
-				if f.Values[l.Name] == nil {
-					f.Values[l.Name] = map[string]bool{}
-				}
-				f.Values[l.Name][l.Value] = true
-			})
+			samples[name] = append(samples[name], ls)
 		case textparse.EntryComment:
 		case textparse.EntryInvalid, textparse.EntryHistogram:
 			return nil, errors.New("unsupported metrics entry")
@@ -97,7 +98,7 @@ func family(set map[string]*Family, name string) *Family {
 }
 
 // Resolve components after parsing so declarations need not precede samples.
-func associate(meta, samples map[string]*Family, open bool) []Family {
+func associate(meta map[string]*Family, samples map[string][]labels.Labels, open bool) []Family {
 	owners := map[string]*Family{}
 	created := map[string]*Family{}
 	for _, name := range slices.Sorted(maps.Keys(meta)) {
@@ -123,7 +124,7 @@ func associate(meta, samples map[string]*Family, open bool) []Family {
 		owners[f.Name] = f
 	}
 	result := map[string]*Family{}
-	for name, s := range samples {
+	for name, series := range samples {
 		f := owners[name]
 		if exact := meta[name]; exact != nil && exact.Name == name {
 			f = exact
@@ -133,17 +134,17 @@ func associate(meta, samples map[string]*Family, open bool) []Family {
 			f = parent
 		}
 		if f == nil {
-			f = s
+			f = family(result, name)
 		}
 		f.Samples[name] = true
-		if f != s {
-			for label, values := range s.Values {
-				if f.Values[label] == nil {
-					f.Values[label] = values
-				} else {
-					maps.Copy(f.Values[label], values)
+		for _, ls := range series {
+			ls.Range(func(l labels.Label) {
+				if f.Values[l.Name] == nil {
+					f.Values[l.Name] = map[string]bool{}
 				}
-			}
+				f.Values[l.Name][l.Value] = true
+			})
+			f.recordComponent(name, ls)
 		}
 		result[f.Name] = f
 	}
@@ -152,4 +153,30 @@ func associate(meta, samples map[string]*Family, open bool) []Family {
 		out = append(out, *result[name])
 	}
 	return out
+}
+
+func (f *Family) recordComponent(name string, ls labels.Labels) {
+	switch {
+	case f.Type == "histogram" && name == f.Name+"_bucket":
+		g := f.group(ls, model.MetricNameLabel, "le")
+		if g.Bounds == nil {
+			g.Bounds = map[string]bool{}
+		}
+		g.Bounds[ls.Get("le")] = true
+	case f.Type == "summary" && name == f.Name+"_sum":
+		f.group(ls, model.MetricNameLabel).Sum = true
+	case f.Type == "summary" && name == f.Name+"_count":
+		f.group(ls, model.MetricNameLabel).Count = true
+	}
+}
+
+func (f *Family) group(ls labels.Labels, exclude ...string) *Components {
+	key := string(ls.BytesWithoutLabels(nil, exclude...))
+	if f.Groups == nil {
+		f.Groups = map[string]*Components{}
+	}
+	if f.Groups[key] == nil {
+		f.Groups[key] = &Components{}
+	}
+	return f.Groups[key]
 }
