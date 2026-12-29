@@ -4,19 +4,18 @@ The skills apply and are not repeated here.
 
 Ask the user by the skill `ask-user`: through the question tool, not as text at the end of a message. A run without a person returns the question and does not guess.
 
-Fill in one sentence about the repository. `CONCEPT.md` says what it does and what it leaves out.
+dashsmith turns YAML specs into Grafana dashboards for Prometheus. See `CONCEPT.md` for its scope.
+
+## Layout
+
+`cmd/dashsmith` passes the version and streams to `internal/cli`. The CLI checks all inputs before writing files. `internal/spec` loads YAML and applies defaults. Only `internal/render` imports the Grafana SDK.
 
 ## Commands
 
-- `task setup`: install the pinned tools and switch on the git hooks.
-- `task check`: every check, in parallel. `task --list` names them, one `check:<name>` each.
-- `task fmt`: format the Python code.
-- `task gitignore:sync`: render the managed region of the `.gitignore` again.
+- `task build` writes `bin/dashsmith`.
+- `task fmt` formats Go and Python.
+- `go test ./internal/render -update` replaces the golden JSON. Review the diff, then run `task check:dashboards` and `task check`.
 
-## Rules
+## Components
 
-- `.claude/settings.json` enables two plugins: `ostendorf-cloud-skills` holds the general rules, `skills-ostendorf-cloud` the rules that need the owner's own tools and files.
-- The repository was made from the template `scaffold`.
-- Every script is Python, standard library only, with a test in `tests/`.
-- CI runs one job per check on `ubuntu-latest`. A new check is a task, a job and an entry in `.github/affected-checks.json`.
-- No `CHANGELOG.md`: release-me writes it.
+For a new panel type or spec key, change validation and defaults in `internal/spec`, rendering in `internal/render`, and the fixture in `internal/render/testdata`. Update both reference pages for the spec in `docs/02.reference` and `docs/de/02.reference`. The command tests compare the tables with panel types and build flags.

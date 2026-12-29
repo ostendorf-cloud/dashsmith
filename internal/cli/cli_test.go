@@ -4,13 +4,17 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/spf13/cobra"
+
+	"github.com/ostendorf-cloud/dashsmith/internal/spec"
 )
 
 func run(t *testing.T, want int, args ...string) string {
@@ -103,5 +107,39 @@ func TestBuild(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestReference(t *testing.T) {
+	t.Parallel()
+	build, _, err := command(t.Context(), "dev", new(int)).Find([]string{"build"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var flags []string
+	for _, match := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(build.Flags().FlagUsages(), -1) {
+		f := build.Flags().Lookup(match[2:])
+		flags = append(flags, fmt.Sprintf("| `%s` | `-%s` | %s | `%s` |", match, f.Shorthand, f.Value.Type(), f.DefValue))
+	}
+	for _, root := range []string{"../../docs", "../../docs/de"} {
+		commands, err := os.ReadFile(filepath.Join(root, "02.reference/2.commands.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := regexp.MustCompile("(?m)^\\| `--[^|]+\\|[^|]+\\|[^|]+\\|[^|]+\\|").FindAllString(string(commands), -1)
+		if diff := cmp.Diff(flags, got); diff != "" {
+			t.Errorf("%s flags: %s", root, diff)
+		}
+		reference, err := os.ReadFile(filepath.Join(root, "02.reference/1.spec.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var types []string
+		for _, match := range regexp.MustCompile("(?m)^\\| `([^\x60]+)` \\| [0-9]+ \\| [0-9]+ \\|").FindAllStringSubmatch(string(reference), -1) {
+			types = append(types, match[1])
+		}
+		if diff := cmp.Diff(spec.PanelTypes(), types); diff != "" {
+			t.Errorf("%s panel types: %s", root, diff)
+		}
 	}
 }
