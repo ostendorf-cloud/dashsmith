@@ -50,6 +50,7 @@
     "**/*.json"
   ],
   "dashboards": [
+    "internal/draft/testdata/**",
     "**/*.go",
     "go.mod",
     "go.sum",
@@ -78,6 +79,7 @@
     "go.sum"
   ],
   "go-test": [
+    "internal/draft/testdata/**",
     "**/*.go",
     "go.mod",
     "go.sum",

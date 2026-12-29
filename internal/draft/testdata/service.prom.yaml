@@ -1,0 +1,73 @@
+uid: example-service
+title: Example service
+description: Metrics for Example service.
+selector_metric: example_build_info
+rows:
+    - title: Cache
+      panels:
+        - type: timeseries
+          title: Cache bytes (value)
+          description: cache_bytes (untyped).
+          unit: bytes
+          queries:
+            - expr: cache_bytes{job=~"$job", instance=~"$instance"}
+        - type: timeseries
+          title: Cache hits (rate)
+          description: cache_hits_total (untyped).
+          unit: ops
+          queries:
+            - expr: sum by (instance) (rate(cache_hits_total{job=~"$job", instance=~"$instance"}[$__rate_interval]))
+        - type: timeseries
+          title: Cache ratio (value)
+          description: cache_ratio (untyped).
+          unit: percentunit
+          queries:
+            - expr: cache_ratio{job=~"$job", instance=~"$instance"}
+        - type: timeseries
+          title: Cache timestamp seconds (age)
+          description: cache_timestamp_seconds (gauge).
+          unit: s
+          queries:
+            - expr: time() - cache_timestamp_seconds{job=~"$job", instance=~"$instance"}
+    - title: Http
+      panels:
+        - type: timeseries
+          title: Http duration seconds (p95)
+          description: http_duration_seconds (histogram).
+          unit: s
+          queries:
+            - expr: histogram_quantile(0.95, sum by (instance, method, le) (rate(http_duration_seconds_bucket{job=~"$job", instance=~"$instance"}[$__rate_interval])))
+        - type: timeseries
+          title: Http requests (rate)
+          description: |-
+            Requests: "ok"
+            All routes.
+          unit: ops
+          queries:
+            - expr: sum by (instance, method, status) (rate(http_requests_total{job=~"$job", instance=~"$instance"}[$__rate_interval]))
+    - title: Runtime
+      panels:
+        - type: timeseries
+          title: Go goroutines (value)
+          description: go_goroutines (untyped).
+          unit: none
+          queries:
+            - expr: go_goroutines{job=~"$job", instance=~"$instance"}
+        - type: timeseries
+          title: Process cpu seconds (rate)
+          description: process_cpu_seconds_total (counter).
+          unit: s
+          queries:
+            - expr: sum by (instance) (rate(process_cpu_seconds_total{job=~"$job", instance=~"$instance"}[$__rate_interval]))
+        - type: timeseries
+          title: Process open fds (value)
+          description: process_open_fds (untyped).
+          unit: none
+          queries:
+            - expr: process_open_fds{job=~"$job", instance=~"$instance"}
+        - type: timeseries
+          title: Process resident memory bytes (value)
+          description: process_resident_memory_bytes (untyped).
+          unit: bytes
+          queries:
+            - expr: process_resident_memory_bytes{job=~"$job", instance=~"$instance"}

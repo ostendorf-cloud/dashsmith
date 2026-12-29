@@ -144,8 +144,9 @@ tasks:
         set -eu
         out=$(mktemp -d)
         trap 'rm -rf "$out"' EXIT
-        go run ./cmd/dashsmith build -o "$out" internal/render/testdata/*.yaml
-        for file in "$out"/*.json; do
+        go run ./cmd/dashsmith build -o "$out/render" internal/render/testdata/*.yaml
+        go run ./cmd/dashsmith build -o "$out/draft" internal/draft/testdata/*.yaml
+        for file in "$out"/render/*.json "$out"/draft/*.json; do
           test -f "$file"
           dashboard-linter lint --strict "$file"
         done

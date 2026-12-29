@@ -1,0 +1,31 @@
+uid: shop
+title: Shop
+description: Metrics for Shop.
+selector_metric: shop_build_info
+rows:
+    - title: Shop
+      panels:
+        - type: timeseries
+          title: Shop cost (mean)
+          description: shop_cost (summary).
+          unit: none
+          queries:
+            - expr: sum by (instance, item) (rate(shop_cost_sum{job=~"$job", instance=~"$instance"}[$__rate_interval])) / sum by (instance, item) (rate(shop_cost_count{job=~"$job", instance=~"$instance"}[$__rate_interval]))
+        - type: timeseries
+          title: Shop other count (value)
+          description: shop_other_count (untyped).
+          unit: none
+          queries:
+            - expr: shop_other_count{job=~"$job", instance=~"$instance"}
+        - type: timeseries
+          title: Shop sent bytes (rate)
+          description: Sent bytes.
+          unit: Bps
+          queries:
+            - expr: sum by (instance, route) (rate(shop_sent_bytes_total{job=~"$job", instance=~"$instance"}[$__rate_interval]))
+        - type: timeseries
+          title: Shop wait seconds (quantiles)
+          description: shop_wait_seconds (summary).
+          unit: s
+          queries:
+            - expr: shop_wait_seconds{job=~"$job", instance=~"$instance"}
