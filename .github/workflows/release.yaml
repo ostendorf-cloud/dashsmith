@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # release-me opens and updates the release pull request. The merge of that pull request is the
-# approval: this workflow then tags the commit and creates the release. Nobody runs a release by
-# hand. A repository with images or a chart adds its publish jobs below the release job, and they
-# run only when the output `released` is `true`.
+# approval. Only public main pushes can sign and publish drafts, including those left by
+# label events or failed uploads.
 #
 # Needs the variable GH_APP_RELEASE_CLIENT_ID and the secret GH_APP_RELEASE_PRIVATE_KEY of a
 # GitHub App that is installed on this repository with write access to contents, pull requests
@@ -42,6 +41,7 @@ jobs:
         github.event.label.name
       )))
     outputs:
+      tags: ${{ steps.release-me.outputs.tags }}
       released: ${{ steps.release-me.outputs.released }}
       tag: ${{ fromJSON(steps.release-me.outputs.components).main.tag }}
     steps:
@@ -70,3 +70,82 @@ jobs:
         uses: ostendorf-cloud/release-me/action@2a683ddaad360e964727ca25edf0a9123dbeb007 # v0.8.0
         with:
           token: ${{ steps.app-token.outputs.token }}
+
+  assets:
+    needs: release
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.repository.visibility == 'public' &&
+      needs.release.outputs.tags != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: Mint an app token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.GH_APP_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+
+      - name: Build, sign and attach the files to each draft
+        id: assets
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAGS: ${{ needs.release.outputs.tags }}
+          ATTEST_DIR: ${{ runner.temp }}/release-assets
+        run: python3 scripts/publish_release_assets.py attach
+
+      - name: Attest the provenance of the release archives
+        if: steps.assets.outputs.attest == 'true'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/release-assets/*/*.tar.gz
+            ${{ runner.temp }}/release-assets/*/*.zip
+            ${{ runner.temp }}/release-assets/*/*_checksums.txt
+
+  publish:
+    needs: [release, assets]
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.repository.visibility == 'public' &&
+      needs.release.outputs.tags != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: Mint an app token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.GH_APP_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
+
+      - name: Publish completed drafts
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAGS: ${{ needs.release.outputs.tags }}
+        run: python3 scripts/publish_release_assets.py publish

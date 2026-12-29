@@ -25,10 +25,55 @@ Keep your dashboard in your service repository. Review the queries in YAML and g
 
 ## 📦 Install
 
-Use Go 1.27.5 or later with its binary directory on your path.
+Choose a tag from [Releases](https://github.com/ostendorf-cloud/dashsmith/releases). The examples use tag `v0.1.0`. The version in the checksum filename and command output is `0.1.0`, without the `v`.
+
+With mise active in your shell, pin the release for your user account.
 
 ```sh
-go install github.com/ostendorf-cloud/dashsmith/cmd/dashsmith@main
+mise use --global github:ostendorf-cloud/dashsmith@v0.1.0
+dashsmith version
+```
+
+For a manual install, start in an empty directory. Download one archive, the SHA-256 manifest and its signature bundle from the same release. Choose `dashsmith_<os>_<arch>.tar.gz` for Linux (`linux`) or macOS (`darwin`), or `dashsmith_windows_<arch>.zip` for Windows. Use `amd64` for x86-64 or `arm64` for 64-bit ARM.
+
+This example uses the GitHub CLI on Linux x86-64. Replace the tag, version and archive name together for your system and release.
+
+```sh
+gh release download v0.1.0 --repo ostendorf-cloud/dashsmith \
+  -p dashsmith_linux_amd64.tar.gz \
+  -p dashsmith_0.1.0_checksums.txt \
+  -p dashsmith_0.1.0_checksums.txt.sigstore.json
+```
+
+Use cosign 3 or later to verify that the release workflow on `main` signed the manifest. Continue only if verification succeeds.
+
+```sh
+cosign verify-blob dashsmith_0.1.0_checksums.txt \
+  --bundle dashsmith_0.1.0_checksums.txt.sigstore.json \
+  --certificate-identity https://github.com/ostendorf-cloud/dashsmith/.github/workflows/release.yaml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Check the archive against the signed manifest. Require `OK` for the exact filename you downloaded. The command skips the other platforms.
+
+```sh
+sha256sum --ignore-missing --check dashsmith_0.1.0_checksums.txt
+```
+
+To check which workflow built the archive, verify its provenance. A release can lack this attestation because the workflow can publish even if attestation fails.
+
+```sh
+gh attestation verify dashsmith_linux_amd64.tar.gz --repo ostendorf-cloud/dashsmith
+```
+
+After the signature and checksum pass, extract the archive. On Windows, unzip it and put the directory containing `dashsmith.exe` on `PATH`. On Linux or macOS, use a directory on `PATH` such as `~/.local/bin`. Check that the version matches your release.
+
+```sh
+tar -xzf dashsmith_linux_amd64.tar.gz dashsmith
+mkdir -p "$HOME/.local/bin"
+install -m 755 dashsmith "$HOME/.local/bin/dashsmith"
+export PATH="$HOME/.local/bin:$PATH"
+dashsmith version
 ```
 
 ## 🚀 Quick start

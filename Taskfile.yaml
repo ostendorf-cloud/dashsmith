@@ -11,7 +11,7 @@ tasks:
       - python scripts/setup_warn.py
 
   check:
-    desc: Every check, in parallel
+    desc: Run every check, then build the release snapshot
     deps:
       - check:actions-lint
       - check:agents-md
@@ -25,6 +25,7 @@ tasks:
       - check:go-mod
       - check:go-test
       - check:go-vuln
+      - check:goreleaser
       - check:gitignore
       - check:license-headers
       - check:license-spdx
@@ -33,6 +34,9 @@ tasks:
       - check:scripts-test
       - check:spelling
       - check:wording
+    # GoReleaser removes dist/ while go-fmt would still be walking the tree.
+    cmds:
+      - task: check:release-build
 
   check:actions-lint:
     desc: The workflows are valid for actionlint, and their run blocks for shellcheck
@@ -175,3 +179,13 @@ tasks:
     desc: Run govulncheck ./...
     cmds:
       - govulncheck ./...
+
+  check:goreleaser:
+    desc: Validate the GoReleaser configuration
+    cmds:
+      - goreleaser check
+
+  check:release-build:
+    desc: Build unsigned snapshot archives for every platform
+    cmds:
+      - goreleaser release --snapshot --clean --skip=sign
