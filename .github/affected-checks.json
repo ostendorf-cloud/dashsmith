@@ -1,0 +1,92 @@
+{
+  "always": [
+    "Taskfile.yaml",
+    "mise.toml",
+    ".github/workflows/check.yaml",
+    ".github/affected-checks*.json"
+  ],
+  "actions-lint": [
+    ".github/workflows/**",
+    ".github/actionlint.yaml"
+  ],
+  "agents-md": [
+    "**/AGENTS.md",
+    "**/CLAUDE.md",
+    "scripts/check_agents_md.py"
+  ],
+  "commit-signoff": [
+    "**"
+  ],
+  "commit-subjects": [
+    "**"
+  ],
+  "gitignore": [
+    ".gitignore"
+  ],
+  "license-headers": [
+    "**"
+  ],
+  "license-spdx": [
+    "**"
+  ],
+  "renovate-config": [
+    "renovate.json"
+  ],
+  "scripts-lint": [
+    "**/*.py",
+    "ruff.toml"
+  ],
+  "scripts-test": [
+    "**/*.py"
+  ],
+  "spelling": [
+    "**/*.md",
+    "**/*.yaml",
+    "**/*.json"
+  ],
+  "wording": [
+    "**/*.md",
+    "**/*.yaml",
+    "**/*.json"
+  ],
+  "dashboards": [
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    "internal/render/testdata/**"
+  ],
+  "go-build": [
+    "**/*.go",
+    "go.mod",
+    "go.sum"
+  ],
+  "go-fmt": [
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    ".golangci.yaml"
+  ],
+  "go-lint": [
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    ".golangci.yaml"
+  ],
+  "go-mod": [
+    "**/*.go",
+    "go.mod",
+    "go.sum"
+  ],
+  "go-test": [
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    "internal/render/testdata/**",
+    "docs/**"
+  ],
+  "go-vuln": [
+    "**/*.go",
+    "go.mod",
+    "go.sum"
+  ]
+}

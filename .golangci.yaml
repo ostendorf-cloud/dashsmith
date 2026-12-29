@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - revive
+    - gosec
+    - errorlint
+    - bodyclose
+    - sqlclosecheck
+    - contextcheck
+    - gocritic
+    - misspell
+    - ineffassign
+    - unused
+    - exhaustive
+    - noctx
+    - sloglint
+    - unconvert
+    - unparam
+  settings:
+    errcheck:
+      check-type-assertions: true
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    revive:
+      rules:
+        - name: exported
+          arguments: ["checkPrivateReceivers"]
+  exclusions:
+    generated: strict
+    rules:
+      # Test fixtures use permissive local temp-directory permissions, run
+      # the git binary with test-controlled arguments, and include
+      # credential-shaped strings only to exercise redaction. None of that
+      # is the security boundary gosec checks for; production code in
+      # cmd/ and internal/ keeps full gosec scrutiny.
+      - path: _test\.go
+        linters:
+          - gosec
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/ostendorf-cloud/dashsmith
+  exclusions:
+    generated: strict
