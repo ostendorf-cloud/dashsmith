@@ -70,7 +70,8 @@ func TestBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ name, from, to, reason string }{
-		{"second", "example-service", "second", ""},
+		{"second", "", "", ""},
+		{"overflow", "height: 8", "height: 4294967295", "grid height exceeds"},
 		{"duplicate", "", "", "duplicate uid"},
 		{"invalid", "unit: reqps", "", "rows[0].panels[0].unit: required"},
 	} {
@@ -79,7 +80,11 @@ func TestBuild(t *testing.T) {
 			dir := t.TempDir()
 			input := filepath.Join(dir, "other.yaml")
 			output := filepath.Join(dir, "out")
-			if err := os.WriteFile(input, bytes.Replace(data, []byte(tc.from), []byte(tc.to), 1), 0o600); err != nil {
+			other := bytes.Replace(data, []byte(tc.from), []byte(tc.to), 1)
+			if tc.name != "duplicate" {
+				other = bytes.Replace(other, []byte("example-service"), []byte("second"), 1)
+			}
+			if err := os.WriteFile(input, other, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if tc.reason != "" {

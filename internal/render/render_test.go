@@ -4,7 +4,9 @@ package render_test
 
 import (
 	"flag"
+	"math"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -43,5 +45,39 @@ func TestRender(t *testing.T) {
 		if diff := cmp.Diff(string(want), string(got)); diff != "" {
 			t.Fatalf("dashboard (-want +got):\n%s", diff)
 		}
+	}
+}
+
+func TestGridHeight(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		height    uint32
+		newRow    bool
+		wantError string
+	}{
+		{"wrapped line", math.MaxUint32, false, "rows[0].panels[0].height"},
+		{"row header", math.MaxUint32 - 1, true, "rows[1]"},
+		{"next row panel", math.MaxUint32 - 2, true, "rows[1].panels[0].height"},
+		{"exact fit", math.MaxUint32 - 3, true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			first := spec.Panel{Type: "stat", Width: 24, Height: tc.height}
+			second := spec.Panel{Type: "stat", Width: 1, Height: 1}
+			rows := []spec.Row{{Panels: []spec.Panel{first, second}}}
+			if tc.newRow {
+				rows[0].Panels = rows[0].Panels[:1]
+				rows = append(rows, spec.Row{Panels: []spec.Panel{second}})
+			}
+			_, err := render.Render(spec.Dashboard{Rows: rows})
+			if tc.wantError == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantError+": grid height exceeds") {
+				t.Fatalf("expected grid height error at %s, got %v", tc.wantError, err)
+			}
+		})
 	}
 }

@@ -6,6 +6,7 @@ package render
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/grafana/grafana-foundation-sdk/go/cog"
@@ -41,15 +42,21 @@ func Render(d spec.Dashboard) ([]byte, error) {
 		WithVariable(variable("Job", d.SelectorMetric)).
 		WithVariable(variable("Instance", d.SelectorMetric+`{job=~"$job"}`))
 	var id, y uint32
-	for _, row := range d.Rows {
+	for i, row := range d.Rows {
+		if y == math.MaxUint32 {
+			return nil, fmt.Errorf("rows[%d]: grid height exceeds %d", i, uint64(math.MaxUint32))
+		}
 		id++
 		b.WithRow(dashboard.NewRowBuilder(row.Title).Id(id).GridPos(dashboard.GridPos{Y: y, W: 24, H: 1}))
 		y++
 		var x, tallest uint32
-		for _, p := range row.Panels {
+		for j, p := range row.Panels {
 			if x+p.Width > 24 {
 				y += tallest
 				x, tallest = 0, 0
+			}
+			if p.Height > math.MaxUint32-y {
+				return nil, fmt.Errorf("rows[%d].panels[%d].height: grid height exceeds %d", i, j, uint64(math.MaxUint32))
 			}
 			id++
 			pos := dashboard.GridPos{X: x, Y: y, W: p.Width, H: p.Height}
