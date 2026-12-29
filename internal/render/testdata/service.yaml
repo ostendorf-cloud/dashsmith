@@ -1,0 +1,33 @@
+uid: example-service
+title: Example service
+description: Does the example service answer, and how fast?
+tags: [example]                       # optional
+refresh: 1m                           # optional, default 1m
+time_from: now-6h                     # optional, default now-6h
+selector_metric: example_build_info   # optional, default up
+rows:
+  - title: Traffic
+    panels:
+      - type: timeseries
+        title: Requests
+        description: Requests per second. A sudden drop to 0 is bad.
+        unit: reqps
+        queries:
+          - expr: sum by (instance) (rate(http_requests_total{job=~"$job", instance=~"$instance"}[$__rate_interval]))
+            legend: "{{instance}}"  # optional
+          - expr: sum(rate(http_requests_total{job=~"$job", instance=~"$instance", code=~"5.."}[$__rate_interval]))
+            legend: Errors
+        width: 12                     # optional
+        height: 8                     # optional
+      - type: stat
+        title: Healthy instances
+        description: How many instances respond to scrapes?
+        unit: none
+        queries:
+          - expr: sum(up{job=~"$job", instance=~"$instance"})
+      - type: table
+        title: Builds
+        description: Which version runs on each instance?
+        unit: none
+        queries:
+          - expr: example_build_info{job=~"$job", instance=~"$instance"}
