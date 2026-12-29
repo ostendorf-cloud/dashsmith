@@ -48,5 +48,45 @@
     "**/*.md",
     "**/*.yaml",
     "**/*.json"
+  ],
+  "dashboards": [
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    "internal/render/testdata/**"
+  ],
+  "go-build": [
+    "**/*.go",
+    "go.mod",
+    "go.sum"
+  ],
+  "go-fmt": [
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    ".golangci.yaml"
+  ],
+  "go-lint": [
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    ".golangci.yaml"
+  ],
+  "go-mod": [
+    "**/*.go",
+    "go.mod",
+    "go.sum"
+  ],
+  "go-test": [
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    "internal/render/testdata/**",
+    "docs/**"
+  ],
+  "go-vuln": [
+    "**/*.go",
+    "go.mod",
+    "go.sum"
   ]
 }

@@ -18,6 +18,13 @@ tasks:
       - check:commit-signatures
       - check:commit-signoff
       - check:commit-subjects
+      - check:dashboards
+      - check:go-build
+      - check:go-fmt
+      - check:go-lint
+      - check:go-mod
+      - check:go-test
+      - check:go-vuln
       - check:gitignore
       - check:license-headers
       - check:license-spdx
@@ -100,10 +107,11 @@ tasks:
       - python scripts/check_wording.py
 
   fmt:
-    desc: Format the Python code
+    desc: Format Python and Go code
     cmds:
       - ruff check --fix .
       - ruff format .
+      - golangci-lint fmt
 
   fix:license-headers:
     desc: Add the missing SPDX line to every source file, in the comment style of its type
@@ -119,3 +127,51 @@ tasks:
     desc: Render the managed region of the .gitignore again
     cmds:
       - gitignore-sync sync
+
+  build:
+    desc: Build bin/dashsmith
+    cmds:
+      - go build -o bin/dashsmith ./cmd/dashsmith
+
+  check:dashboards:
+    desc: Render and lint every dashboard fixture
+    cmds:
+      - |
+        set -eu
+        out=$(mktemp -d)
+        trap 'rm -rf "$out"' EXIT
+        go run ./cmd/dashsmith build -o "$out" internal/render/testdata/*.yaml
+        for file in "$out"/*.json; do
+          test -f "$file"
+          dashboard-linter lint --strict "$file"
+        done
+
+  check:go-build:
+    desc: Run go build ./...
+    cmds:
+      - go build ./...
+
+  check:go-fmt:
+    desc: Run golangci-lint fmt --diff
+    cmds:
+      - golangci-lint fmt --diff
+
+  check:go-lint:
+    desc: Run golangci-lint run
+    cmds:
+      - golangci-lint run
+
+  check:go-mod:
+    desc: Run go mod tidy -diff
+    cmds:
+      - go mod tidy -diff
+
+  check:go-test:
+    desc: Run go test -race -count=2 ./...
+    cmds:
+      - go test -race -count=2 ./...
+
+  check:go-vuln:
+    desc: Run govulncheck ./...
+    cmds:
+      - govulncheck ./...
