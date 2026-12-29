@@ -10,7 +10,7 @@ rows:
           description: BOOL (counter).
           unit: ops
           queries:
-            - expr: sum by (instance, "Inf", "NaN", code, "iNF", "nAn") (rate({__name__="BOOL", job=~"$job", instance=~"$instance"}[$__rate_interval]))
+            - expr: sum by (instance, "Inf", "NaN", "WithOut", code, "iNF", "nAn", "without") (rate({__name__="BOOL", job=~"$job", instance=~"$instance"}[$__rate_interval]))
     - title: "On"
       panels:
         - type: timeseries

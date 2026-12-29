@@ -116,7 +116,7 @@ func rate(f metrics.Family, suffix string) string {
 	}
 	slices.Sort(extra)
 	for i, label := range extra {
-		if strings.EqualFold(label, "Inf") || strings.EqualFold(label, "NaN") {
+		if strings.EqualFold(label, "Inf") || strings.EqualFold(label, "NaN") || strings.EqualFold(label, "without") {
 			extra[i] = strconv.Quote(label)
 		}
 	}
