@@ -24,3 +24,5 @@ dashsmith turns YAML specs into Grafana dashboards for Prometheus. See `CONCEPT.
 `ignored_metrics` and `external_metrics` affect only checks. Leave them out of drafts and rendered JSON.
 
 For a new panel type or spec key, change validation and defaults in `internal/spec`, rendering in `internal/render`, and the fixture in `internal/render/testdata`. Update both reference pages for the spec in `docs/02.reference` and `docs/de/02.reference`. The command tests compare the tables with panel types and flags for build, init and check.
+
+Update `skills/dashsmith/SKILL.md` when a command, flag or spec key changes how people use dashsmith. Keep the examples and plugin metadata covered by `internal/cli/skill_test.go`. Use `feat` or `fix` for skill changes so release-me publishes them.

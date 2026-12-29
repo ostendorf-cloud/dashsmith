@@ -79,6 +79,9 @@
     "go.sum"
   ],
   "go-test": [
+    "skills/**",
+    ".claude-plugin/**",
+    "release-me.yaml",
     "internal/draft/testdata/**",
     "**/*.go",
     "go.mod",

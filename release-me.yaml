@@ -4,3 +4,7 @@ changelog-source: squash
 # Below 1.0.0 a breaking change raises the minor version. 1.0.0 is a decision, not a side effect.
 bump-minor-pre-major: true
 github-release-draft-until-assets-attach: true
+files:
+  - path: .claude-plugin/plugin.json
+    updater: json
+    key: version
