@@ -1,0 +1,3 @@
+# TYPE requests_total counter
+requests_total 3
+queue_depth 1

@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
+
+	"github.com/ostendorf-cloud/dashsmith/internal/check"
 
 	"github.com/spf13/cobra"
 
@@ -45,43 +48,71 @@ func command(ctx context.Context, version string, code *int) *cobra.Command {
 				return fmt.Errorf("--output-dir requires a directory")
 			}
 			*code = 1
-			return buildFiles(ctx, dir, args)
+			files, err := renderFiles(ctx, args)
+			if err != nil {
+				return err
+			}
+			return writeFiles(dir, files)
 		},
 	}
 	build.Flags().StringVarP(&dir, "output-dir", "o", ".", "directory for generated dashboards")
-	root.AddCommand(build, initCommand(ctx, code))
+	root.AddCommand(build, initCommand(ctx, code), checkCommand(ctx, code))
 	return root
 }
 
-func buildFiles(ctx context.Context, dir string, paths []string) error {
-	type output struct {
-		uid  string
-		data []byte
+func checkCommand(ctx context.Context, code *int) *cobra.Command {
+	var source, dir string
+	cmd := &cobra.Command{
+		Use: "check --metrics <file|url> <spec>...", Short: "Compare dashboards and PromQL with one metrics snapshot", Args: cobra.MinimumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			if strings.TrimSpace(source) == "" {
+				return fmt.Errorf("--metrics requires a file or URL")
+			}
+			if dir == "" {
+				return fmt.Errorf("--output-dir requires a directory")
+			}
+			*code = 1
+			files, err := renderFiles(ctx, args)
+			if err != nil {
+				return err
+			}
+			return check.Run(ctx, dir, source, files)
+		},
 	}
-	var files []output
+	cmd.Flags().StringVar(&source, "metrics", "", "required metrics file or HTTP(S) URL")
+	cmd.Flags().StringVarP(&dir, "output-dir", "o", ".", "directory containing committed dashboards")
+	return cmd
+}
+
+func renderFiles(ctx context.Context, paths []string) ([]check.Input, error) {
+	var files []check.Input
 	seen := map[string]string{}
 	for _, path := range paths {
 		if err := ctx.Err(); err != nil {
-			return err
+			return nil, err
 		}
 		data, err := os.ReadFile(path) //nolint:gosec // G304: the local CLI reads the exact path chosen by the caller.
 		if err != nil {
-			return fmt.Errorf("load spec: %w", err)
+			return nil, fmt.Errorf("load spec: %w", err)
 		}
 		d, err := spec.Load(path, data)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if first, ok := seen[d.UID]; ok {
-			return fmt.Errorf("%s: duplicate uid %q from %s", path, d.UID, first)
+			return nil, fmt.Errorf("%s: duplicate uid %q from %s", path, d.UID, first)
 		}
 		seen[d.UID] = path
 		content, err := render.Render(d)
 		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-		files = append(files, output{d.UID, content})
+		files = append(files, check.Input{Path: path, Spec: d, JSON: content})
 	}
+	return files, nil
+}
+
+func writeFiles(dir string, files []check.Input) error {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("create output directory: %w", err)
 	}
@@ -90,7 +121,7 @@ func buildFiles(ctx context.Context, dir string, paths []string) error {
 		return fmt.Errorf("open output directory: %w", err)
 	}
 	for _, file := range files {
-		if err := root.WriteFile(file.uid+".json", file.data, 0o600); err != nil {
+		if err := root.WriteFile(file.Spec.UID+".json", file.JSON, 0o600); err != nil {
 			_ = root.Close()
 			return fmt.Errorf("write dashboard: %w", err)
 		}

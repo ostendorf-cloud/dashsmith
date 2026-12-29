@@ -5,11 +5,14 @@ package cli
 import (
 	"bytes"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -121,7 +124,7 @@ func TestBuild(t *testing.T) {
 func TestReference(t *testing.T) {
 	t.Parallel()
 	var flags []string
-	for _, name := range []string{"build", "init"} {
+	for _, name := range []string{"build", "init", "check"} {
 		cmd, _, err := command(t.Context(), "dev", new(int)).Find([]string{name})
 		if err != nil {
 			t.Fatal(err)
@@ -154,6 +157,11 @@ func TestReference(t *testing.T) {
 		reference, err := os.ReadFile(filepath.Join(root, "02.reference/1.spec.md"))
 		if err != nil {
 			t.Fatal(err)
+		}
+		for _, key := range []string{"ignored_metrics", "external_metrics"} {
+			if !strings.Contains(string(reference), "| `"+key+"` | string[] | [] |") {
+				t.Errorf("%s missing %s", root, key)
+			}
 		}
 		var types []string
 		for _, match := range regexp.MustCompile("(?m)^\\| `([^\x60]+)` \\| [0-9]+ \\| [0-9]+ \\|").FindAllStringSubmatch(string(reference), -1) {
@@ -351,4 +359,108 @@ func TestInitAtSampleAndLabelLimits(t *testing.T) {
 	if !bytes.Contains(data, []byte("sum by (instance, a, b, c, d)")) {
 		t.Error(string(data))
 	}
+}
+
+const casesDir = "../check/testdata/"
+
+func TestCheckFixtures(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, want string }{
+		{"clean", ""}, {"stale", "service.yaml (service): stale: "}, {"invalid", "service.yaml: rows[0].panels[0].queries[0].expr: invalid PromQL:"}, {"gone", "service.yaml: rows[0].panels[0].queries[0].expr: gone: missing_total"}, {"not-shown", "service.prom: not shown: queue_depth"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := casesDir + tc.name
+			file := dir + "/service.json"
+			before, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			code := 1
+			if tc.want == "" {
+				code = 0
+			}
+			got := run(t, code, "check", "--metrics", dir+"/service.prom", "-o", dir, dir+"/service.yaml")
+			if !strings.Contains(got, tc.want) || strings.Count(got, "\n") != code {
+				t.Fatal(got)
+			}
+			after, err := os.ReadFile(file)
+			if err != nil || !bytes.Equal(before, after) {
+				t.Fatalf("dashboard changed: %v", err)
+			}
+		})
+	}
+}
+
+func TestCheckErrors(t *testing.T) {
+	t.Parallel()
+	const input = casesDir + "clean/service.yaml"
+	const source = casesDir + "clean/service.prom"
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{input}, 2, "--metrics"},
+		{[]string{"--metrics=", input}, 2, "--metrics"},
+		{[]string{"--metrics", source}, 2, "at least 1"},
+		{[]string{"--metrics", source, "-o", "", input}, 2, "--output-dir"},
+		{[]string{"--metrics", source, input, input}, 1, "duplicate uid"},
+		{[]string{"--metrics", input, input}, 1, "malformed metrics"},
+		{[]string{"--metrics", source, source}, 1, "service.prom"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			if msg := run(t, tc.code, append([]string{"check"}, tc.args...)...); !strings.Contains(msg, tc.want) {
+				t.Fatal(msg)
+			}
+		})
+	}
+	dir := filepath.Join(t.TempDir(), "missing")
+	args := []string{"check", "--metrics", casesDir + "not-shown/service.prom", "--output-dir", dir, casesDir + "gone/service.yaml"}
+	msg := run(t, 1, args...)
+	if msg != run(t, 1, args...) || !strings.Contains(msg, "stale: "+filepath.Join(dir, "service.json")) || !strings.Contains(msg, "gone: missing_total") || !strings.Contains(msg, "not shown: queue_depth") {
+		t.Fatal(msg)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "service.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if msg := run(t, 1, args...); strings.Contains(msg, "stale:") || !strings.Contains(msg, "service.json") {
+		t.Fatal(msg)
+	}
+}
+
+func TestCheckURL(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path == "/fail" {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		fmt.Fprintln(w, "requests_total 2\nextra 1")
+	}))
+	t.Cleanup(server.Close)
+	dir := t.TempDir()
+	const input = casesDir + "clean/service.yaml"
+	b, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := filepath.Join(dir, "other.yaml")
+	if err := os.WriteFile(second, bytes.Replace(b, []byte("uid: service"), []byte("uid: other"), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(t, 0, "build", "-o", dir, input, second)
+	msg := run(t, 1, "check", "--metrics", server.URL+"/private?key=hidden", "-o", dir, input, second)
+	if calls.Load() != 1 || msg != server.URL+": not shown: extra\n" {
+		t.Fatal(calls.Load(), msg)
+	}
+	msg = run(t, 1, "check", "--metrics", server.URL+"/fail?key=hidden", input)
+	if !strings.Contains(msg, "HTTP 502") || strings.Contains(msg, "hidden") {
+		t.Fatal(msg)
+	}
+	run(t, 0, "check", "--metrics", casesDir+"clean/service.prom", "-o", dir, input)
 }

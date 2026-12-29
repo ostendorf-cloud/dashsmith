@@ -97,3 +97,24 @@ func TestCollectErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestMetricLists(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"ignored_metrics", "external_metrics"} {
+		t.Run(key, func(t *testing.T) {
+			for _, bad := range []string{"''", "null", "1", "true", "{}", "[]", "'a?'", "a.b", "a b", "1x", "'[abc]'"} {
+				_, err := spec.Load("s", []byte(valid+"\n"+key+": [ok, "+bad+"]"))
+				if err == nil || !strings.Contains(err.Error(), key+"[1]") {
+					t.Errorf("%s: %v", bad, err)
+				}
+			}
+			if _, err := spec.Load("s", []byte(valid+"\n"+key+": foo")); err == nil || !strings.Contains(err.Error(), key+": expected list") {
+				t.Fatal(err)
+			}
+		})
+	}
+	d, err := spec.Load("s", []byte(valid+"\nignored_metrics: ['*', go_*, 'a*b:c']\nexternal_metrics: [proxy]"))
+	if err != nil || !cmp.Equal(d.IgnoredMetrics, []string{"*", "go_*", "a*b:c"}) || !cmp.Equal(d.ExternalMetrics, []string{"proxy"}) {
+		t.Fatal(d, err)
+	}
+}

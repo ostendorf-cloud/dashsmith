@@ -29,6 +29,9 @@ func TestRender(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 2 {
+		if i == 1 {
+			d.IgnoredMetrics, d.ExternalMetrics = nil, nil
+		}
 		got, err := render.Render(d)
 		if err != nil {
 			t.Fatal(err)
