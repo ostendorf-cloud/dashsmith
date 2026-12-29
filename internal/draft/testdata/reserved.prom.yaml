@@ -1,0 +1,21 @@
+uid: reserved
+title: Reserved
+description: Metrics for Reserved.
+selector_metric: up
+rows:
+    - title: BOOL
+      panels:
+        - type: timeseries
+          title: BOOL (rate)
+          description: BOOL (counter).
+          unit: ops
+          queries:
+            - expr: sum by (instance) (rate({__name__="BOOL", job=~"$job", instance=~"$instance"}[$__rate_interval]))
+    - title: "On"
+      panels:
+        - type: timeseries
+          title: On (value)
+          description: on (untyped).
+          unit: none
+          queries:
+            - expr: '{__name__="on", job=~"$job", instance=~"$instance"}'

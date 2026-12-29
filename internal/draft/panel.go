@@ -4,19 +4,52 @@ package draft
 
 import (
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ostendorf-cloud/dashsmith/internal/metrics"
 	"github.com/ostendorf-cloud/dashsmith/internal/spec"
 )
 
-const filters = `{job=~"$job", instance=~"$instance"}`
+// These names are tokens that PromQL cannot parse as bare metric identifiers.
+func reserved(name string) bool {
+	switch strings.ToLower(name) {
+	case "on", "ignoring", "group_left", "group_right", "bool", "atan2", "inf", "nan":
+		return true
+	}
+	return false
+}
+
+func series(name string) string {
+	const filters = `job=~"$job", instance=~"$instance"}`
+	if reserved(name) {
+		return fmt.Sprintf(`{__name__="%s", `, name) + filters
+	}
+	return name + "{" + filters
+}
+
+func usableBounds(bounds map[string]bool) bool {
+	var finite, terminal bool
+	for bound := range bounds {
+		v, err := strconv.ParseFloat(bound, 64)
+		if err != nil || math.IsNaN(v) {
+			return false
+		}
+		if math.IsInf(v, 1) {
+			terminal = true
+		} else if !math.IsInf(v, -1) {
+			finite = true
+		}
+	}
+	return finite && terminal
+}
 
 func panel(f metrics.Family) (spec.Panel, string) {
 	name := f.Name
 	total := strings.HasSuffix(name, "_total")
-	expr, op := name+filters, "value"
+	expr, op := series(name), "value"
 	switch {
 	case f.Type == "gauge" && total:
 		return spec.Panel{}, "gauge ends in _total"
@@ -25,6 +58,9 @@ func panel(f metrics.Family) (spec.Panel, string) {
 	case f.Type == "histogram":
 		if !f.Samples[name+"_bucket"] || len(f.Values["le"]) == 0 {
 			return spec.Panel{}, "missing histogram buckets"
+		}
+		if !usableBounds(f.Values["le"]) {
+			return spec.Panel{}, "expected a finite histogram bound and +Inf"
 		}
 		op = "p95"
 		expr = "histogram_quantile(0.95, " + rate(f, "_bucket") + ")"
@@ -72,7 +108,7 @@ func rate(f metrics.Family, suffix string) string {
 	if suffix == "_bucket" {
 		group = append(group, "le")
 	}
-	return fmt.Sprintf("sum by (%s) (rate(%s%s%s[$__rate_interval]))", strings.Join(group, ", "), f.Name, suffix, filters)
+	return fmt.Sprintf("sum by (%s) (rate(%s[$__rate_interval]))", strings.Join(group, ", "), series(f.Name+suffix))
 }
 
 func unit(name string, rate bool) string {

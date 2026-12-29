@@ -21,7 +21,7 @@ var update = flag.Bool("update", false, "replace draft golden specs")
 
 func TestGolden(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ file, uid string }{{"service.prom", "example-service"}, {"shop.om", "shop"}} {
+	for _, tc := range []struct{ file, uid string }{{"service.prom", "example-service"}, {"shop.om", "shop"}, {"reserved.prom", "reserved"}} {
 		t.Run(tc.file, func(t *testing.T) {
 			path := "testdata/" + tc.file
 			b, err := os.ReadFile(path)
@@ -122,5 +122,29 @@ func TestSkipped(t *testing.T) {
 	}
 	if diff := cmp.Diff([]string{"skip a_total: gauge ends in _total", "skip h: missing histogram buckets", "skip z: missing quantiles or summary sum and count"}, warnings); diff != "" {
 		t.Error(diff)
+	}
+}
+
+func TestIncompleteHistogram(t *testing.T) {
+	t.Parallel()
+	for _, buckets := range []string{
+		`h_bucket{le="1"} 1`,
+		`h_bucket{le="+Inf"} 1`,
+		"h_bucket{le=\"1\"} 1\nh_bucket{le=\"2\"} 2",
+	} {
+		h := "# TYPE h histogram\n" + buckets + "\n"
+		for _, other := range []string{"", "working 1\n"} {
+			b, warnings, err := generate(t, "demo", h+other)
+			if len(warnings) != 1 || !strings.Contains(warnings[0], "skip h:") || strings.Contains(string(b), "histogram_quantile") {
+				t.Fatal(string(b), warnings)
+			}
+			if other == "" {
+				if err == nil || b != nil {
+					t.Fatal("expected no usable panels")
+				}
+			} else if err != nil || !strings.Contains(string(b), "working{") {
+				t.Fatal(string(b), err)
+			}
+		}
 	}
 }

@@ -88,7 +88,7 @@ func selector(fs []metrics.Family) string {
 	var build, first string
 	for _, f := range fs {
 		for name := range f.Samples {
-			if isRuntime(name) || name == "target_info" || strings.HasSuffix(name, "_created") {
+			if reserved(name) || isRuntime(name) || name == "target_info" || strings.HasSuffix(name, "_created") {
 				continue
 			}
 			if strings.HasSuffix(name, "_build_info") && (build == "" || name < build) {
