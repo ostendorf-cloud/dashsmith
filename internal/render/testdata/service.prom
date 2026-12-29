@@ -1,0 +1,6 @@
+# TYPE http_requests_total counter
+http_requests_total{code="200"} 42
+# TYPE example_build_info gauge
+example_build_info{version="1"} 1
+# TYPE queue_depth gauge
+queue_depth 7

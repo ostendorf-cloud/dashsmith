@@ -1,0 +1,70 @@
+rule_files:
+    - example-service.alerts.yaml
+tests:
+    - name: ServiceDown fires
+      interval: 30s
+      input_series:
+        - series: up{job="JOB_NAME",instance="a",zone="west"}
+          values: 0+0x4
+        - series: up{job="JOB_NAME",instance="b",zone="east"}
+          values: 0+0x4
+      alert_rule_test:
+        - eval_time: 2m
+          alertname: ServiceDown
+          exp_alerts:
+            - exp_labels:
+                instance: a
+                job: JOB_NAME
+                owner: platform
+                region: west
+                severity: critical
+                zone: west
+              exp_annotations:
+                description: Scrape result 0
+                runbook_url: RUNBOOK_URL#servicedown
+                summary: a is down
+            - exp_labels:
+                instance: b
+                job: JOB_NAME
+                owner: platform
+                region: east
+                severity: critical
+                zone: east
+              exp_annotations:
+                description: Scrape result 0
+                runbook_url: RUNBOOK_URL#servicedown
+                summary: b is down
+    - name: ServiceDown silent
+      interval: 1m
+      input_series:
+        - series: up{job="JOB_NAME",instance="a",zone="west"}
+          values: 1+0x2
+      alert_rule_test:
+        - eval_time: 2m
+          alertname: ServiceDown
+          exp_alerts: []
+    - name: QueueGrowing fires
+      interval: 1m
+      input_series:
+        - series: queue_depth
+          values: "101"
+      alert_rule_test:
+        - eval_time: 0s
+          alertname: QueueGrowing
+          exp_alerts:
+            - exp_labels:
+                owner: example-service
+                severity: warning
+              exp_annotations:
+                description: Check worker throughput.
+                runbook_url: RUNBOOK_URL#queuegrowing
+                summary: Queue above capacity
+    - name: QueueGrowing silent
+      interval: 1m
+      input_series:
+        - series: queue_depth
+          values: "100"
+      alert_rule_test:
+        - eval_time: 0s
+          alertname: QueueGrowing
+          exp_alerts: []

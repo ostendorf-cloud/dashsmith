@@ -49,6 +49,18 @@
     "**/*.yaml",
     "**/*.json"
   ],
+  "alert-rules": [
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    "internal/render/testdata/**"
+  ],
+  "alert-tests": [
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    "internal/render/testdata/**"
+  ],
   "dashboards": [
     "internal/draft/testdata/**",
     "**/*.go",
