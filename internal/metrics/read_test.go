@@ -113,3 +113,32 @@ func TestRefusals(t *testing.T) {
 		}
 	}
 }
+
+func TestCreatedGauge(t *testing.T) {
+	t.Parallel()
+	const input = `# TYPE requests_total counter
+requests_total 3
+# TYPE requests_created gauge
+requests_created 1
+# TYPE jobs_created gauge
+jobs_created 2
+`
+	fs, err := parse([]byte(input), "text/plain")
+	if err != nil || len(fs) != 2 || fs[0].Name != "jobs_created" || fs[0].Type != "gauge" ||
+		fs[1].Name != "requests_total" || !fs[1].Samples["requests_created"] {
+		t.Fatal(fs, err)
+	}
+}
+
+func TestDuplicateMetadata(t *testing.T) {
+	t.Parallel()
+	for _, input := range []string{
+		"# TYPE private gauge\n# TYPE private counter\nprivate 1\n",
+		"# HELP private first\n# HELP private second\nprivate 1\n",
+		"# UNIT private_bytes bytes\n# UNIT private_bytes bytes\nprivate_bytes 1\n# EOF\n",
+	} {
+		if _, err := parse([]byte(input), ""); err == nil || !strings.Contains(err.Error(), "duplicate") || strings.Contains(err.Error(), "private") {
+			t.Error(err)
+		}
+	}
+}

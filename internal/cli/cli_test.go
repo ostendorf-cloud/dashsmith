@@ -258,12 +258,13 @@ func TestInitFailures(t *testing.T) {
 		{"empty title", []string{"--uid", "demo", "--title=", "input"}, 2, "--title"},
 		{"read", []string{"--uid", "demo", "missing"}, 1, "open snapshot"},
 		{"malformed", []string{"--uid", "demo", "bad"}, 1, "malformed"},
+		{"duplicate metadata", []string{"--uid", "demo", "duplicate"}, 1, "duplicate"},
 		{"no panels", []string{"--uid", "demo", "empty"}, 1, "no usable panels"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "draft.yaml")
-			for name, data := range map[string]string{"bad": "not metrics", "empty": "go_threads 1\n"} {
+			for name, data := range map[string]string{"duplicate": "# TYPE x counter\n# TYPE x gauge\nx 1\n", "bad": "not metrics", "empty": "go_threads 1\n"} {
 				if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
 					t.Fatal(err)
 				}

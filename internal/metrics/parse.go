@@ -31,6 +31,11 @@ func parse(b []byte, media string) ([]Family, error) {
 	} else {
 		p = textparse.NewPromParser(b, nil, false)
 	}
+	type declaration struct {
+		name string
+		kind textparse.Entry
+	}
+	seen := map[declaration]bool{}
 	metadata := map[string]*Family{}
 	samples := map[string]*Family{}
 	for {
@@ -41,16 +46,20 @@ func parse(b []byte, media string) ([]Family, error) {
 		if err != nil {
 			return nil, errors.New("malformed metrics snapshot")
 		}
+		var declared *Family
 		switch entry {
 		case textparse.EntryHelp:
 			name, h := p.Help()
-			family(metadata, string(name)).Help = string(h)
+			declared = family(metadata, string(name))
+			declared.Help = string(h)
 		case textparse.EntryType:
 			name, typ := p.Type()
-			family(metadata, string(name)).Type = string(typ)
+			declared = family(metadata, string(name))
+			declared.Type = string(typ)
 		case textparse.EntryUnit:
 			name, u := p.Unit()
-			family(metadata, string(name)).Unit = string(u)
+			declared = family(metadata, string(name))
+			declared.Unit = string(u)
 		case textparse.EntrySeries:
 			var ls labels.Labels
 			p.Labels(&ls)
@@ -69,6 +78,13 @@ func parse(b []byte, media string) ([]Family, error) {
 		case textparse.EntryInvalid, textparse.EntryHistogram:
 			return nil, errors.New("unsupported metrics entry")
 		}
+		if declared != nil {
+			key := declaration{declared.Name, entry}
+			if seen[key] {
+				return nil, errors.New("duplicate metric metadata declaration")
+			}
+			seen[key] = true
+		}
 	}
 	return associate(metadata, samples, open), nil
 }
@@ -83,6 +99,7 @@ func family(set map[string]*Family, name string) *Family {
 // Resolve components after parsing so declarations need not precede samples.
 func associate(meta, samples map[string]*Family, open bool) []Family {
 	owners := map[string]*Family{}
+	created := map[string]*Family{}
 	for _, name := range slices.Sorted(maps.Keys(meta)) {
 		f := meta[name]
 		switch f.Type {
@@ -91,9 +108,10 @@ func associate(meta, samples map[string]*Family, open bool) []Family {
 			if open {
 				f.Name = base + "_total"
 			}
-			owners[base+"_created"] = f
+			created[base+"_created"] = f
 		case "summary", "histogram":
-			for _, suffix := range []string{"_sum", "_count", "_created"} {
+			created[name+"_created"] = f
+			for _, suffix := range []string{"_sum", "_count"} {
 				owners[name+suffix] = f
 			}
 			if f.Type == "histogram" {
@@ -109,6 +127,10 @@ func associate(meta, samples map[string]*Family, open bool) []Family {
 		f := owners[name]
 		if exact := meta[name]; exact != nil && exact.Name == name {
 			f = exact
+		}
+		// Some exporters declare the creation timestamp as a separate gauge.
+		if parent := created[name]; parent != nil && (f == nil || f.Type == "gauge" || f.Type == "unknown") {
+			f = parent
 		}
 		if f == nil {
 			f = s
