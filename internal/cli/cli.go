@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -65,7 +64,7 @@ func buildFiles(ctx context.Context, dir string, paths []string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		data, err := os.ReadFile(filepath.Clean(path))
+		data, err := os.ReadFile(path) //nolint:gosec // G304: the local CLI reads the exact path chosen by the caller.
 		if err != nil {
 			return fmt.Errorf("load spec: %w", err)
 		}
@@ -86,10 +85,18 @@ func buildFiles(ctx context.Context, dir string, paths []string) error {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("create output directory: %w", err)
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("open output directory: %w", err)
+	}
 	for _, file := range files {
-		if err := os.WriteFile(filepath.Join(dir, file.uid+".json"), file.data, 0o600); err != nil {
+		if err := root.WriteFile(file.uid+".json", file.data, 0o600); err != nil {
+			_ = root.Close()
 			return fmt.Errorf("write dashboard: %w", err)
 		}
+	}
+	if err := root.Close(); err != nil {
+		return fmt.Errorf("close output directory: %w", err)
 	}
 	return nil
 }

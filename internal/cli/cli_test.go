@@ -143,3 +143,37 @@ func TestReference(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildSymlinkParent(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	sub := filepath.Join(target, "sub")
+	if err := os.MkdirAll(sub, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(sub, link); err != nil {
+		t.Fatal(err)
+	}
+	parent := link + "/.."
+	t.Run("input", func(t *testing.T) {
+		data, err := os.ReadFile(fixture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(target, "service.yaml"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		run(t, 0, "build", "-o", t.TempDir(), parent+"/service.yaml")
+	})
+	t.Run("output", func(t *testing.T) {
+		run(t, 0, "build", "-o", parent, fixture)
+		if _, err := os.Stat(filepath.Join(target, "example-service.json")); err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "example-service.json")); !os.IsNotExist(err) {
+			t.Errorf("unexpected output in parent directory: %v", err)
+		}
+	})
+}
