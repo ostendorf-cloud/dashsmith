@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const limit = 16 << 20
+const limit = MaxSnapshotMiB << 20
 
 // Read loads a local file or fetches one anonymous HTTP(S) response.
 func Read(ctx context.Context, source string) ([]Family, error) {
@@ -61,7 +61,7 @@ func decode(r io.Reader, media string) ([]Family, error) {
 		return nil, errors.New("cannot read metrics snapshot")
 	}
 	if len(b) > limit {
-		return nil, errors.New("metrics snapshot exceeds 16 MiB")
+		return nil, excess(MaxSnapshotMiB, "MiB")
 	}
 	return parse(b, media)
 }

@@ -8,12 +8,15 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/spf13/cobra"
 
+	"github.com/ostendorf-cloud/dashsmith/internal/draft"
+	"github.com/ostendorf-cloud/dashsmith/internal/metrics"
 	"github.com/ostendorf-cloud/dashsmith/internal/spec"
 )
 
@@ -139,6 +142,10 @@ func TestReference(t *testing.T) {
 		commands, err := os.ReadFile(filepath.Join(root, "02.reference/2.commands.md"))
 		if err != nil {
 			t.Fatal(err)
+		}
+		limits := fmt.Sprintf("| %d MiB | %d KiB | %d | %d | %d | %d MiB | %d KiB |", metrics.MaxSnapshotMiB, metrics.MaxLineKiB, metrics.MaxSamples, metrics.MaxLabels, metrics.MaxMetadata, metrics.MaxNamesMiB, draft.MaxDraftKiB)
+		if !bytes.Contains(commands, []byte(limits)) {
+			t.Errorf("%s missing init limits %s", root, limits)
 		}
 		got := regexp.MustCompile("(?m)^\\| `--[^|]+\\|[^|]+\\|[^|]+\\|[^|]+\\|").FindAllString(string(commands), -1)
 		if diff := cmp.Diff(flags, got); diff != "" {
@@ -280,5 +287,68 @@ func TestInitFailures(t *testing.T) {
 				t.Error("unexpected output", err)
 			}
 		})
+	}
+}
+
+func TestInitBudget(t *testing.T) {
+	// Measure allocations without parallel tests running in this process.
+	for _, tc := range []struct {
+		name, line, limit string
+		count             int
+	}{
+		{"series", "x%d 1", "10000 samples", 30000},
+		{"labels", "x%d{a=\"1\",b=\"2\",c=\"3\",d=\"4\",e=\"5\",f=\"6\"} 1", "50000 labels", 8400},
+		{"metadata", "# TYPE x%d gauge", "10000 metadata names", 10001},
+		{"line", "x%d" + strings.Repeat("a", 16<<10) + " 1", "16 KiB", 1},
+		{"names", "x%d" + strings.Repeat("a", 1024) + " 1", "2 MiB", 2048},
+		{"draft", "x%d 1", "768 KiB", 5000},
+		{"encoded", "# HELP x%[1]d " + strings.Repeat("a\\n", 3000) + "\nx%[1]d 1", "768 KiB", 25},
+		{"description", "# HELP x%[1]d " + strings.Repeat("a", 12000) + "\nx%[1]d 1", "768 KiB", 100},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			in, out := filepath.Join(dir, "metrics"), filepath.Join(dir, "draft.yaml")
+			var input bytes.Buffer
+			for i := range tc.count {
+				fmt.Fprintf(&input, tc.line+"\n", i)
+			}
+			if err := os.WriteFile(in, input.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			msg := run(t, 1, "init", "--uid", "example", "--output", out, in)
+			runtime.ReadMemStats(&after)
+			if allocated := after.TotalAlloc - before.TotalAlloc; allocated >= 128<<20 {
+				t.Errorf("allocated %d bytes before refusal", allocated)
+			}
+			if !strings.Contains(msg, tc.limit) || !strings.Contains(msg, "reduce") {
+				t.Error(msg)
+			}
+			if _, err := os.Lstat(out); !os.IsNotExist(err) {
+				t.Error("unexpected output", err)
+			}
+		})
+	}
+}
+
+func TestInitAtSampleAndLabelLimits(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "metrics"), filepath.Join(dir, "draft.yaml")
+	var input bytes.Buffer
+	for i := range metrics.MaxSamples {
+		fmt.Fprintf(&input, "app_requests_total{a=\"1\",b=\"2\",c=\"3\",d=\"4\",id=\"%d\"} 1\n", i)
+	}
+	if err := os.WriteFile(in, input.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(t, 0, "init", "--uid", "example", "--output", out, in)
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte("sum by (instance, a, b, c, d)")) {
+		t.Error(string(data))
 	}
 }

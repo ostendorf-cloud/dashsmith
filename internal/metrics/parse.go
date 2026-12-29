@@ -5,6 +5,7 @@ package metrics
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"slices"
@@ -29,7 +30,28 @@ type Components struct {
 	Sum, Count bool
 }
 
+// Snapshot limits apply before filtering or grouping series.
+const (
+	MaxSnapshotMiB = 16
+	MaxSamples     = 10000
+	MaxLabels      = 50000
+	MaxMetadata    = 10000
+	MaxLineKiB     = 16
+	MaxNamesMiB    = 2
+)
+
+func excess(n int, unit string) error {
+	return fmt.Errorf("snapshot exceeds %d %s. Please reduce the metrics or labels in the capture", n, unit)
+}
+
 func parse(b []byte, media string) ([]Family, error) {
+	// textparse builds offsets for a complete line before returning a sample.
+	for line := range bytes.Lines(b) {
+		if len(bytes.TrimSuffix(line, []byte("\n"))) > MaxLineKiB<<10 {
+			return nil, excess(MaxLineKiB, "KiB per line")
+		}
+	}
+	var sampleCount, labelCount, nameBytes int
 	last := bytes.TrimSpace(b)
 	open := media == "application/openmetrics-text" || (media != "text/plain" && string(last[bytes.LastIndexByte(last, '\n')+1:]) == "# EOF")
 	var p textparse.Parser
@@ -68,23 +90,44 @@ func parse(b []byte, media string) ([]Family, error) {
 			declared = family(metadata, string(name))
 			declared.Unit = string(u)
 		case textparse.EntrySeries:
+			sampleCount++
+			if sampleCount > MaxSamples {
+				return nil, excess(MaxSamples, "samples")
+			}
 			var ls labels.Labels
 			p.Labels(&ls)
 			name := ls.Get(model.MetricNameLabel)
 			if _, dup := ls.HasDuplicateLabelNames(); name == "" || dup || !ls.IsValid(model.LegacyValidation) {
 				return nil, errors.New("invalid series name or labels")
 			}
+			labelCount += ls.Len() - 1
+			if labelCount > MaxLabels {
+				return nil, excess(MaxLabels, "labels")
+			}
+			nameBytes += len(name)
+			ls.Range(func(l labels.Label) {
+				if l.Name != model.MetricNameLabel {
+					nameBytes += len(l.Name)
+				}
+			})
 			samples[name] = append(samples[name], ls)
 		case textparse.EntryComment:
 		case textparse.EntryInvalid, textparse.EntryHistogram:
 			return nil, errors.New("unsupported metrics entry")
 		}
 		if declared != nil {
+			if len(metadata) > MaxMetadata {
+				return nil, excess(MaxMetadata, "metadata names")
+			}
+			nameBytes += len(declared.Name)
 			key := declaration{declared.Name, entry}
 			if seen[key] {
 				return nil, errors.New("duplicate metric metadata declaration")
 			}
 			seen[key] = true
+		}
+		if nameBytes > MaxNamesMiB<<20 {
+			return nil, excess(MaxNamesMiB, "MiB of metric and label names")
 		}
 	}
 	return associate(metadata, samples, open), nil

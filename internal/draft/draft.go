@@ -4,6 +4,7 @@
 package draft
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -17,12 +18,32 @@ import (
 	"github.com/ostendorf-cloud/dashsmith/internal/spec"
 )
 
+// MaxDraftKiB bounds the document passed to the strict YAML loader.
+const MaxDraftKiB = 768
+
+var errSize = fmt.Errorf("draft exceeds %d KiB. Please reduce the metrics or labels in the capture or shorten the title", MaxDraftKiB)
+
+type draftBuffer struct {
+	data     bytes.Buffer
+	exceeded bool
+}
+
+func (b *draftBuffer) Write(p []byte) (int, error) {
+	if b.data.Len()+len(p) > MaxDraftKiB<<10 {
+		b.exceeded = true
+		return 0, errSize
+	}
+	return b.data.Write(p)
+}
+
 // YAML returns a validated spec and the reasons for any unexpected omissions.
 func YAML(uid, title string, families []metrics.Family) ([]byte, []string, error) {
 	if title == "" {
 		title = human(uid, "-")
 	}
 	d := spec.Dashboard{UID: uid, Title: title, Description: "Metrics for " + title + ".", SelectorMetric: selector(families)}
+	// Reject oversized fields early. The encoder accounts for escaping and indentation.
+	minBytes := len(d.Title) + len(d.Description) + len(d.SelectorMetric)
 	rows := map[string][]spec.Panel{}
 	runtime := spec.Row{Title: "Runtime"}
 	var warnings []string
@@ -43,6 +64,12 @@ func YAML(uid, title string, families []metrics.Family) ([]byte, []string, error
 		if p.Type == "" {
 			continue
 		}
+		// Panel keys and indentation alone take over 100 bytes in the draft format.
+		const panelOverhead = 100
+		minBytes += panelOverhead + len(p.Title) + len(p.Description) + len(p.Queries[0].Expr)
+		if minBytes > MaxDraftKiB<<10 {
+			return nil, nil, errSize
+		}
 		if isRuntime(f.Name) {
 			runtime.Panels = append(runtime.Panels, p)
 			continue
@@ -62,10 +89,19 @@ func YAML(uid, title string, families []metrics.Family) ([]byte, []string, error
 	if len(d.Rows) == 0 {
 		return nil, warnings, errors.New("no usable panels in snapshot")
 	}
-	b, err := yaml.Marshal(d)
+	var buf draftBuffer
+	enc := yaml.NewEncoder(&buf)
+	err := enc.Encode(d)
+	if err == nil {
+		err = enc.Close()
+	}
+	if buf.exceeded {
+		return nil, nil, errSize
+	}
 	if err != nil {
 		return nil, warnings, fmt.Errorf("encode draft: %w", err)
 	}
+	b := buf.data.Bytes()
 	if _, err := spec.Load("draft", b); err != nil {
 		return nil, warnings, err
 	}
