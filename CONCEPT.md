@@ -22,6 +22,10 @@ Service developers write queries and describe what a change in a metric means. O
 
 The local `build` command reads one or more specs. It checks the fields, lays out panels and writes one read-only Grafana dashboard per UID. If a spec is invalid, it writes no files.
 
+### Optional Prometheus alerts
+
+Authors can add alert rules with firing and silent cases to a dashboard. Build writes plain rules and sibling promtool tests. Check compares both files and counts alert queries toward metric coverage. Authors write runbooks. Deployment tools supply the runbook address and handle routing. dashsmith never invokes promtool or deploys rules.
+
 ### Check committed dashboards
 
 `check` compares committed bytes with a fresh render in memory. It [parses PromQL](decisions/0002-parse-promql-with-prometheus.md) and compares references across dashboards with one application snapshot. It needs no Prometheus server. A single snapshot cannot establish query results or the labels added during scraping.

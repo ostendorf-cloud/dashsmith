@@ -15,11 +15,13 @@ dashsmith turns YAML specs into Grafana dashboards for Prometheus. See `CONCEPT.
 - `task build` writes `bin/dashsmith`.
 - `bin/dashsmith init --uid example-service internal/draft/testdata/service.prom` creates a new YAML spec.
 - `go test ./internal/draft -update` refreshes the golden specs. Review them and run `task check:dashboards` and `task check`.
-- `bin/dashsmith check --metrics service.prom -o dashboards service.yaml` reads committed JSON before a rebuild.
+- `bin/dashsmith check --metrics service.prom -o dashboards service.yaml` reads committed JSON and alert YAML before a rebuild.
 - `task fmt` formats Go and Python.
-- `go test ./internal/render -update` replaces the golden JSON. Review the diff, then run `task check:dashboards` and `task check`.
+- `go test ./internal/render -update` replaces the golden JSON and both alert files. Review the diff, then run `task check:dashboards` and `task check`.
 
 ## Components
+
+Keep alert expressions free of Grafana substitutions. Run `task check:alert-rules` and `task check:alert-tests` on the generated fixtures. Leave alerts out of init drafts.
 
 `ignored_metrics` and `external_metrics` affect only checks. Leave them out of drafts and rendered JSON.
 
