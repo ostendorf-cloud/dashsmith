@@ -39,7 +39,7 @@ func substitute(token string) string {
 }
 
 func (c coverage) expression(expr string, external []string) []error {
-	tree, err := c.parser.ParseExpr(variable.ReplaceAllStringFunc(expr, substitute))
+	tree, err := c.parser.ParseExpr(expr)
 	if err != nil {
 		return []error{fmt.Errorf("invalid PromQL: %w", err)}
 	}

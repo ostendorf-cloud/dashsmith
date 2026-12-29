@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package check compares rendered dashboards and PromQL references with local JSON and a snapshot.
+// Package check compares rendered dashboards and PromQL references with local files and a snapshot.
 package check
 
 import (
@@ -21,9 +21,26 @@ import (
 
 // Input keeps the spec location alongside the bytes build would write.
 type Input struct {
-	Path string
-	Spec spec.Dashboard
-	JSON []byte
+	Path               string
+	Spec               spec.Dashboard
+	JSON, Rules, Tests []byte
+	AlertsDir          string
+}
+
+// Output with nil data marks a file that should be absent.
+type Output struct {
+	Dir, Name string
+	Data      []byte
+}
+
+// Outputs lists the exact paths shared by build and check.
+func (in Input) Outputs(dir string) []Output {
+	alerts := in.AlertsDir
+	if alerts == "" {
+		alerts = dir
+	}
+	uid := in.Spec.UID
+	return []Output{{dir, uid + ".json", in.JSON}, {alerts, uid + ".alerts.yaml", in.Rules}, {alerts, uid + ".alerts.promtool.yaml", in.Tests}}
 }
 
 // Run checks all dashboards against one capture of the same application.
@@ -44,10 +61,17 @@ func Run(ctx context.Context, dir, source string, inputs []Input) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := compare(dir, in); err != nil {
-			findings = append(findings, err)
+		for _, out := range in.Outputs(dir) {
+			if err := compare(out); err != nil {
+				findings = append(findings, fmt.Errorf("%s (%s): %w", in.Path, in.Spec.UID, err))
+			}
 		}
 		d := in.Spec
+		for i, a := range d.Alerts {
+			for _, issue := range c.expression(a.Expr, d.ExternalMetrics) {
+				findings = append(findings, fmt.Errorf("%s: alerts[%d].expr (%s): %w", in.Path, i, a.Name, issue))
+			}
+		}
 		ignored = append(ignored, d.IgnoredMetrics...)
 		if !c.fixed(d.SelectorMetric, d.ExternalMetrics) {
 			findings = append(findings, fmt.Errorf("%s: selector_metric: gone: %s", in.Path, d.SelectorMetric))
@@ -55,7 +79,7 @@ func Run(ctx context.Context, dir, source string, inputs []Input) error {
 		for i, r := range d.Rows {
 			for j, p := range r.Panels {
 				for k, q := range p.Queries {
-					for _, issue := range c.expression(q.Expr, d.ExternalMetrics) {
+					for _, issue := range c.expression(variable.ReplaceAllStringFunc(q.Expr, substitute), d.ExternalMetrics) {
 						findings = append(findings, fmt.Errorf("%s: rows[%d].panels[%d].queries[%d].expr: %w", in.Path, i, j, k, issue))
 					}
 				}
@@ -81,14 +105,23 @@ func safeSource(source string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-func compare(dir string, in Input) error {
-	file := filepath.Join(dir, in.Spec.UID+".json")
+func compare(out Output) error {
+	file := filepath.Join(out.Dir, out.Name)
 	data, err := os.ReadFile(file) //nolint:gosec // The CLI supplies the directory and spec.Load validates the UID.
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%s (%s): %w", in.Path, in.Spec.UID, err)
+	if errors.Is(err, os.ErrNotExist) {
+		if out.Data == nil {
+			return nil
+		}
+		return fmt.Errorf("stale: %s (missing)", file)
 	}
-	if err != nil || !bytes.Equal(data, in.JSON) {
-		return fmt.Errorf("%s (%s): stale: %s", in.Path, in.Spec.UID, file)
+	if err != nil {
+		return err
+	}
+	if out.Data == nil {
+		return fmt.Errorf("stale: %s (leftover)", file)
+	}
+	if !bytes.Equal(data, out.Data) {
+		return fmt.Errorf("stale: %s", file)
 	}
 	return nil
 }

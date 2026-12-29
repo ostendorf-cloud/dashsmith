@@ -124,3 +124,22 @@ func TestScopes(t *testing.T) {
 		}
 	}
 }
+
+func TestAlertCoverage(t *testing.T) {
+	in := dashboard("api", "up", "requests")
+	in.Spec.ExternalMetrics = []string{"kube_*"}
+	in.Spec.IgnoredMetrics = []string{"unused"}
+	in.Spec.Alerts = []spec.Alert{{Name: "Overload", Expr: "depth + up + job:errors:rate5m + kube_replicas"}}
+	const samples = "depth 2\nrequests 3\nunused 4\n"
+	if got := run(t, samples, in); got != "" {
+		t.Fatal(got)
+	}
+	other := dashboard("other", "up", "up")
+	other.Spec.Alerts = []spec.Alert{{Name: "Missing", Expr: "kube_replicas"}, {Name: "Invalid", Expr: "rate(depth[$__rate_interval])"}}
+	got := run(t, samples, in, other)
+	for _, want := range []string{"other.yaml: alerts[0].expr (Missing): gone: kube_replicas", "other.yaml: alerts[1].expr (Invalid): invalid PromQL"} {
+		if !strings.Contains(got, want) {
+			t.Error(got)
+		}
+	}
+}

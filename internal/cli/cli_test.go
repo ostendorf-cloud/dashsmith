@@ -77,6 +77,7 @@ func TestBuild(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, from, to, reason string }{
 		{"second", "", "", ""},
+		{"alert", "severity: critical", "severity: info", "alerts[0].severity"},
 		{"overflow", "height: 8", "height: 4294967295", "grid height exceeds"},
 		{"duplicate", "", "", "duplicate uid"},
 		{"invalid", "unit: reqps", "", "rows[0].panels[0].unit: required"},
@@ -463,4 +464,54 @@ func TestCheckURL(t *testing.T) {
 		t.Fatal(msg)
 	}
 	run(t, 0, "check", "--metrics", casesDir+"clean/service.prom", "-o", dir, input)
+}
+
+func TestAlertFiles(t *testing.T) {
+	const plain = "../check/testdata/clean/service.yaml"
+	const source = "../render/testdata/service.prom"
+	dir := t.TempDir()
+	separate := filepath.Join(dir, "rules")
+	run(t, 2, "build", "--alerts-dir=", fixture)
+	run(t, 2, "check", "--metrics", source, "--alerts-dir=", fixture)
+	run(t, 0, "build", "-o", dir, "--alerts-dir", separate, plain)
+	if _, err := os.Stat(separate); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	run(t, 0, "build", "-o", dir, fixture, plain)
+	run(t, 0, "check", "-o", dir, "--metrics", source, fixture)
+	run(t, 0, "build", "-o", dir, "--alerts-dir", separate, fixture)
+	args := []string{"check", "-o", dir, "--alerts-dir", separate, "--metrics", source, fixture}
+	run(t, 0, args...)
+	rules := filepath.Join(separate, "example-service.alerts.yaml")
+	tests := filepath.Join(separate, "example-service.alerts.promtool.yaml")
+	if err := os.WriteFile(rules, []byte("changed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(tests); err != nil {
+		t.Fatal(err)
+	}
+	msg := run(t, 1, args...)
+	if !strings.Contains(msg, rules) || !strings.Contains(msg, tests+" (missing)") || msg != run(t, 1, args...) {
+		t.Fatal(msg)
+	}
+	if err := os.Mkdir(tests, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, 1, args...); !strings.Contains(got, tests) || strings.Contains(got, "stale: "+tests) {
+		t.Fatal(got)
+	}
+	data, err := os.ReadFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stripped := filepath.Join(dir, "removed.yaml")
+	head, _, _ := bytes.Cut(data, []byte("\nalerts:"))
+	if err := os.WriteFile(stripped, head, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(t, 0, "build", "-o", dir, stripped)
+	got := run(t, 1, "check", "-o", dir, "--metrics", source, stripped)
+	if strings.Count(got, "(leftover)") != 2 || !strings.Contains(got, "not shown: queue_depth") {
+		t.Fatal(got)
+	}
 }
