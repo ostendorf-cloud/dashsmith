@@ -53,6 +53,7 @@ func TestSelectors(t *testing.T) {
 		{"numbers", "", `up * $__interval_ms / ${__range_s} + $__rate_interval_ms + ${__range_ms}`, ""},
 		{"capture", samples, `label_replace({job="test"}, "dst", "$1", "src", "(.*)")`, ""},
 		{"equality", hist, `{__name__="h_count"}`, ""},
+		{"compatible name matchers", hist, `{__name__="h_count",__name__=~"h_.*",__name__!="h_sum"}`, ""},
 		{"regex", samples, `{__name__=~"a|b|c",__name__!="b",job="absent"}`, "not shown: b"},
 		{"negative", samples, `{__name__!~"a|b",job="test"} or a or b`, ""},
 		{"no match", "", `{__name__=~"scrape_.+"}`, "gone: {"},
@@ -67,6 +68,38 @@ func TestSelectors(t *testing.T) {
 			got := run(t, tc.snapshot, dashboard("a", "up", tc.expr))
 			if (tc.want == "") != (got == "") || !strings.Contains(got, tc.want) || strings.Contains(got, "\n") {
 				t.Fatalf("want %q, got %q", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestConflictingMetricNameMatchers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		expr     string
+		snapshot string
+		external []string
+	}{
+		{name: "present name first", expr: `{__name__="requests_total",__name__="missing"}`, snapshot: "requests_total 1\n"},
+		{name: "missing name first", expr: `{__name__="missing",__name__="requests_total"}`, snapshot: "requests_total 1\n"},
+		{name: "negative matcher", expr: `{__name__="requests_total",__name__!="requests_total"}`, snapshot: "requests_total 1\n"},
+		{name: "built-in exemption", expr: `{__name__="up",__name__!~"up"}`},
+		{name: "external exemption", expr: `{__name__="external_total",__name__!="external_total"}`, external: []string{"external_*"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := dashboard("a", "scrape_duration_seconds", tc.expr)
+			in.Spec.ExternalMetrics = tc.external
+			got := strings.Split(run(t, tc.snapshot, in), "\n")
+			if !strings.HasPrefix(got[0], "a.yaml: rows[0].panels[0].queries[0].expr: gone: {") {
+				t.Fatalf("want gone selector, got %q", got)
+			}
+			if tc.snapshot == "" {
+				if len(got) != 1 {
+					t.Fatalf("want only gone selector, got %q", got)
+				}
+			} else if len(got) != 2 || !strings.HasSuffix(got[1], ": not shown: requests_total") {
+				t.Fatalf("want gone selector and uncovered requests_total, got %q", got)
 			}
 		})
 	}

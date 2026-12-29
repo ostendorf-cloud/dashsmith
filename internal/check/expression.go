@@ -51,7 +51,9 @@ func (c coverage) expression(expr string, external []string) []error {
 		}
 		for _, m := range v.LabelMatchers {
 			if m.Name == "__name__" && m.Type == labels.MatchEqual && m.Value != "" {
-				if !c.fixed(m.Value, external) {
+				if !matchesMetricName(m.Value, v.LabelMatchers) {
+					issues = append(issues, fmt.Errorf("gone: %s", v.String()))
+				} else if !c.fixed(m.Value, external) {
 					issues = append(issues, fmt.Errorf("gone: %s", m.Value))
 				}
 				return nil
@@ -67,17 +69,23 @@ func (c coverage) expression(expr string, external []string) []error {
 
 func (c coverage) dynamic(matchers []*labels.Matcher) bool {
 	found := false
-samples:
 	for sample, family := range c.samples {
-		for _, m := range matchers {
-			if m.Name == "__name__" && !m.Matches(sample) {
-				continue samples
-			}
+		if !matchesMetricName(sample, matchers) {
+			continue
 		}
 		c.shown[family] = true
 		found = true
 	}
 	return found
+}
+
+func matchesMetricName(name string, matchers []*labels.Matcher) bool {
+	for _, m := range matchers {
+		if m.Name == "__name__" && !m.Matches(name) {
+			return false
+		}
+	}
+	return true
 }
 
 func (c coverage) fixed(name string, external []string) bool {
