@@ -117,14 +117,23 @@ func TestBuild(t *testing.T) {
 
 func TestReference(t *testing.T) {
 	t.Parallel()
-	build, _, err := command(t.Context(), "dev", new(int)).Find([]string{"build"})
-	if err != nil {
-		t.Fatal(err)
-	}
 	var flags []string
-	for _, match := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(build.Flags().FlagUsages(), -1) {
-		f := build.Flags().Lookup(match[2:])
-		flags = append(flags, fmt.Sprintf("| `%s` | `-%s` | %s | `%s` |", match, f.Shorthand, f.Value.Type(), f.DefValue))
+	for _, name := range []string{"build", "init"} {
+		cmd, _, err := command(t.Context(), "dev", new(int)).Find([]string{name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(cmd.Flags().FlagUsages(), -1) {
+			f := cmd.Flags().Lookup(match[2:])
+			short, def := "-", "-"
+			if f.Shorthand != "" {
+				short = fmt.Sprintf("`-%s`", f.Shorthand)
+			}
+			if f.DefValue != "" {
+				def = fmt.Sprintf("`%s`", f.DefValue)
+			}
+			flags = append(flags, fmt.Sprintf("| `%s` | %s | %s | %s |", match, short, f.Value.Type(), def))
+		}
 	}
 	for _, root := range []string{"../../docs", "../../docs/de"} {
 		commands, err := os.ReadFile(filepath.Join(root, "02.reference/2.commands.md"))
@@ -181,4 +190,94 @@ func TestBuildSymlinkParent(t *testing.T) {
 			t.Errorf("unexpected output in parent directory: %v", err)
 		}
 	})
+}
+
+func TestInit(t *testing.T) {
+	source, err := filepath.Abs("../draft/testdata/service.prom")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	run(t, 0, "init", "--uid", "example-service", source)
+	want, err := os.ReadFile(source + ".yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "example-service.yaml"
+	if err := os.Symlink(path, "link"); err != nil {
+		t.Fatal(err)
+	}
+	for _, dest := range []string{path, "link"} {
+		if msg := run(t, 1, "init", "--uid", "other", "--output", dest, source); !strings.Contains(msg, "create draft") {
+			t.Error(msg)
+		}
+		got, err := os.ReadFile(dest)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatal(dest, err)
+		}
+	}
+	if target, err := os.Readlink("link"); err != nil || target != path {
+		t.Fatal(target, err)
+	}
+}
+
+func TestInitDiagnostics(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	input, output := filepath.Join(dir, "input"), filepath.Join(dir, "custom.yaml")
+	if err := os.WriteFile(input, []byte("# TYPE app_total gauge\napp_total 1\napp_bytes 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, stderr bytes.Buffer
+	if code := Run(t.Context(), []string{"init", "--uid", "demo", "--title", "My title", "--output", output, input}, "dev", &out, &stderr); code != 0 || !strings.Contains(stderr.String(), "skip app_total") || out.Len() != 0 {
+		t.Fatal(code, stderr.String(), out.String())
+	}
+	b, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := spec.Load(output, b)
+	if err != nil || d.UID != "demo" || d.Title != "My title" {
+		t.Fatal(d, err)
+	}
+}
+
+func TestInitFailures(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		code   int
+		reason string
+	}{
+		{"no uid", []string{"input"}, 2, "--uid"},
+		{"unsafe", []string{"--uid", "../x", "input"}, 2, "--uid"},
+		{"missing", []string{"--uid", "demo"}, 2, "arg"},
+		{"extra", []string{"--uid", "demo", "input", "extra"}, 2, "arg"},
+		{"unknown", []string{"--bad"}, 2, "unknown flag"},
+		{"empty title", []string{"--uid", "demo", "--title=", "input"}, 2, "--title"},
+		{"read", []string{"--uid", "demo", "missing"}, 1, "open snapshot"},
+		{"malformed", []string{"--uid", "demo", "bad"}, 1, "malformed"},
+		{"no panels", []string{"--uid", "demo", "empty"}, 1, "no usable panels"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "draft.yaml")
+			for name, data := range map[string]string{"bad": "not metrics", "empty": "go_threads 1\n"} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if tc.args[len(tc.args)-1] == name {
+					tc.args[len(tc.args)-1] = filepath.Join(dir, name)
+				}
+			}
+			msg := run(t, tc.code, append([]string{"init", "--output", path}, tc.args...)...)
+			if !strings.Contains(msg, tc.reason) {
+				t.Error(msg)
+			}
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				t.Error("unexpected output", err)
+			}
+		})
+	}
 }

@@ -108,6 +108,21 @@ dashsmith build -o dashboards service.yaml
 
 The command writes `dashboards/example-service.json`. Use your provisioning tool to load it into Grafana.
 
+## 📝 Draft from metrics
+
+Choose a saved snapshot or a live endpoint. Keep the UID stable and review the new YAML before you build. The [command reference](docs/02.reference/2.commands.md#dashsmith-init) explains how to override the title and filename.
+
+```sh
+dashsmith init --uid example-service service.prom
+dashsmith init --uid example-service http://localhost:8080/metrics
+```
+
+Either command creates `example-service.yaml` and refuses to overwrite it.
+
+### Entwurf aus Metriken
+
+Wähle oben den Befehl für eine Datei oder den für eine URL. Beide legen `example-service.yaml` an und brechen ab, wenn die Datei schon existiert. Behalte die UID bei und prüfe den Entwurf vor dem Build. Die [Befehlsreferenz](docs/de/02.reference/2.commands.md#dashsmith-init) zeigt, wie du Titel und Dateinamen änderst.
+
 ## 📚 Documentation
 
 [First dashboard](docs/01.getting-started/1.first-dashboard.md) · [Spec](docs/02.reference/1.spec.md) · [Commands](docs/02.reference/2.commands.md) · [Deutsch](docs/de/01.getting-started/1.first-dashboard.md)
