@@ -81,6 +81,7 @@ class CheckJobs(unittest.TestCase):
         self.assertNotIn("needs:", job)
         self.assertRegex(job, r"uses: actions/dependency-review-action@[0-9a-f]{40} ")
         self.assertIn("fail-on-severity: low", job)
+        self.assertIn("          fail-on-scopes: runtime, development, unknown", job.splitlines())
 
     def test_every_path_selected_job_has_a_key_in_the_map(self) -> None:
         workflow = ROOT / ".github" / "workflows" / "check.yaml"
