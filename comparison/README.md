@@ -8,7 +8,7 @@ I recommend archiving dashsmith because it misses the creation, edit, person, er
 | Edit | 99.9% of J, 3 clean | 124.4%, 3 clean | 99410 tokens, 3 clean |
 | Person | 55 lines | 47 lines | 143 lines |
 | Errors | Finds rename and typo | Finds typo | Parser misses all four |
-| Appearance at each width | 4/5, 2 differences | 4/5, 2 differences | 5/5, 0 differences |
+| Appearance at each width | 3/5, 2 differences | 3/5, 2 differences | 4/5, 0 differences |
 
 The token limit is 50% for each task. Shorter files did not ensure shorter sessions. D saved 186 maintained lines on the median build but read documentation, drafted YAML and ran multiple commands. J wrote more output tokens and reused less total context on the median build. Three sessions measure this setup only. Missing shell tools, retries and the model's choice of how much to read affect these totals.
 
@@ -145,11 +145,13 @@ Open a preview for the original PNG. I scored the creations. The edit pairs show
 
 | Builds | 1920 scores | 2560 scores | Median at each width | Pair differences at each width |
 | --- | --- | --- | ---: | --- |
-| CD1, CD2, CD3 | 4, 4, 4 | 4, 4, 4 | 4 | 0 spacing, 2 alignment, 0 units |
-| CH1, CH2, CH3 | 4, 4, 4 | 4, 4, 4 | 4 | 0 spacing, 2 alignment, 0 units |
-| CJ1, CJ2, CJ3 | 5, 5, 5 | 5, 5, 5 | 5 | 0 spacing, 0 alignment, 0 units |
+| CD1, CD2, CD3 | 3, 3, 3 | 3, 3, 3 | 3 | 0 spacing, 2 alignment, 0 units |
+| CH1, CH2, CH3 | 3, 3, 3 | 3, 3, 3 | 3 | 0 spacing, 2 alignment, 0 units |
+| CJ1, CJ2, CJ3 | 4, 4, 4 | 4, 4, 4 | 4 | 0 spacing, 0 alignment, 0 units |
 
-Every view earns the text, units, outcomes and legend points. The rate axis shows operations per second. J aligns the top and bottom edges of both first-row panels with two 12 by 8 rectangles. D and H leave four grid units below the stat. Their chart starts at column 4 or 12. D uses 4, 12, 4 and H uses 12, 4, 12. Comparing pairs 1 and 2, 1 and 3, then 2 and 3 gives two differences each. Row starts and unit formats stay fixed. Even matching J's layout cannot beat zero differences on this sample.
+In all 18 creation screenshots, the rate chart clips the final digit of `13:00`. The rightmost tick reads `13:0`, so no build earns the point for unclipped text. Every build earns the points for units, outcomes and readable legends.
+
+The rate axis shows operations per second. J aligns the top and bottom edges of both first-row panels with two 12 by 8 rectangles. D and H leave four grid units below the stat. Their chart starts at column 4 or 12. D uses 4, 12, 4 and H uses 12, 4, 12. Comparing pairs 1 and 2, 1 and 3, then 2 and 3 gives two differences each. Row starts and unit formats stay fixed. Even matching J's layout cannot beat zero differences on this sample.
 
 ### Creations at both widths
 
