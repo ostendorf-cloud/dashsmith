@@ -515,3 +515,36 @@ func TestAlertFiles(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestBuildProtectsInputs(t *testing.T) {
+	data, err := os.ReadFile("../check/testdata/clean/service.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"example-service.json", "example-service.alerts.yaml", "example-service.alerts.promtool.yaml"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			output := filepath.Join(dir, name)
+			if err := os.WriteFile(output, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			input := output
+			if strings.HasSuffix(name, ".promtool.yaml") {
+				input = filepath.Join(t.TempDir(), "other.yaml")
+				if err := os.Link(output, input); err != nil {
+					t.Fatal(err)
+				}
+			}
+			msg := run(t, 1, "build", "-o", dir, input, fixture)
+			if !strings.Contains(msg, input) || !strings.Contains(msg, name) {
+				t.Error(msg)
+			}
+			if got, err := os.ReadFile(input); err != nil || !bytes.Equal(got, data) {
+				t.Fatalf("input changed: %v", err)
+			}
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+				t.Fatalf("unexpected outputs: %v, %v", entries, err)
+			}
+		})
+	}
+}

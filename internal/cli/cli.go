@@ -5,6 +5,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -124,7 +125,30 @@ func renderFiles(ctx context.Context, paths []string, alertsDir string) ([]check
 	return files, nil
 }
 
+type specFile struct {
+	path string
+	info os.FileInfo
+}
+
 func writeFiles(dir string, files []check.Input) error {
+	inputs := make([]specFile, len(files))
+	for i, in := range files {
+		info, err := os.Stat(in.Path)
+		if err != nil {
+			return fmt.Errorf("stat spec: %w", err)
+		}
+		inputs[i] = specFile{in.Path, info}
+	}
+	for _, in := range files {
+		for _, out := range in.Outputs(dir) {
+			if out.Data == nil {
+				continue
+			}
+			if err := prepareOutput(out, inputs); err != nil {
+				return fmt.Errorf("%s: %w", in.Path, err)
+			}
+		}
+	}
 	for _, in := range files {
 		for _, out := range in.Outputs(dir) {
 			if out.Data != nil {
@@ -137,12 +161,29 @@ func writeFiles(dir string, files []check.Input) error {
 	return nil
 }
 
-func writeOutput(out check.Output) error {
-	dir := out.Dir
-	if err := os.MkdirAll(dir, 0o750); err != nil {
+func prepareOutput(out check.Output, inputs []specFile) error {
+	if err := os.MkdirAll(out.Dir, 0o750); err != nil {
 		return fmt.Errorf("create output directory: %w", err)
 	}
-	root, err := os.OpenRoot(dir)
+	// Cleaning the path would change the meaning of .. after a symlink.
+	path := out.Dir + string(os.PathSeparator) + out.Name
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("stat output: %w", err)
+	}
+	for _, input := range inputs {
+		if os.SameFile(info, input.info) {
+			return fmt.Errorf("output %s would overwrite input %s", path, input.path)
+		}
+	}
+	return nil
+}
+
+func writeOutput(out check.Output) error {
+	root, err := os.OpenRoot(out.Dir)
 	if err != nil {
 		return fmt.Errorf("open output directory: %w", err)
 	}
