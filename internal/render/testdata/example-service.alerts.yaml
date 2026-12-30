@@ -1,0 +1,24 @@
+groups:
+    - name: example-service
+      rules:
+        - alert: ServiceDown
+          expr: up{job="JOB_NAME"} == 0
+          for: 2m
+          keep_firing_for: 1m
+          labels:
+            owner: platform
+            region: '{{ $labels.zone }}'
+            severity: critical
+          annotations:
+            description: Scrape result {{ $value }}
+            runbook_url: RUNBOOK_URL#servicedown
+            summary: '{{ $labels.instance }} is down'
+        - alert: QueueGrowing
+          expr: sum(queue_depth) > 100
+          labels:
+            owner: example-service
+            severity: warning
+          annotations:
+            description: Check worker throughput.
+            runbook_url: RUNBOOK_URL#queuegrowing
+            summary: Queue above capacity

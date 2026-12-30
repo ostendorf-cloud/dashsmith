@@ -156,3 +156,19 @@ Wähle vor dem Build einen der beiden Befehle. Beide lesen die Dateien, ohne sie
 ## 📚 Documentation
 
 [First dashboard](docs/01.getting-started/1.first-dashboard.md) · [Spec](docs/02.reference/1.spec.md) · [Commands](docs/02.reference/2.commands.md) · [Deutsch](docs/de/01.getting-started/1.first-dashboard.md)
+
+## Prometheus alerts
+
+Add [rules and test cases](docs/02.reference/1.spec.md#prometheus-alerts) to a dashboard. Keep both generated YAML files alongside the JSON or choose a separate directory. Run the [CI checks](docs/01.getting-started/2.check.md#check-alerts) before rebuilding committed files. To try the recorded example in a fresh directory, run these commands from the repository root.
+
+```sh
+task build
+d=internal/render/testdata
+out=$(mktemp -d)
+bin/dashsmith build -o "$out" --alerts-dir "$out/rules" "$d/service.yaml"
+bin/dashsmith check --metrics "$d/service.prom" -o "$out" --alerts-dir "$out/rules" "$d/service.yaml"
+promtool check rules --lint=all --lint-fatal "$out/rules/example-service.alerts.yaml"
+promtool test rules "$out/rules/example-service.alerts.promtool.yaml"
+```
+
+Die [Referenz](docs/de/02.reference/1.spec.md#prometheus-alarme) erklärt beide Testfälle. Prüfe die eingecheckten Dateien vor dem Build wie in der [CI-Anleitung](docs/de/01.getting-started/2.check.md#alarme-prüfen).

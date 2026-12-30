@@ -15,7 +15,7 @@ import (
 	"github.com/ostendorf-cloud/dashsmith/internal/spec"
 )
 
-var update = flag.Bool("update", false, "rewrite the golden dashboard")
+var update = flag.Bool("update", false, "rewrite the golden files")
 
 func TestRender(t *testing.T) {
 	const input = "testdata/service.yaml"
@@ -36,18 +36,29 @@ func TestRender(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if i == 0 && *update {
-			if err := os.WriteFile(golden, got, 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		want, err := os.ReadFile(golden)
+		rules, cases, err := render.Alerts(d)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if diff := cmp.Diff(string(want), string(got)); diff != "" {
-			t.Fatalf("dashboard (-want +got):\n%s", diff)
+		goldenFile(t, golden, got, i == 0 && *update)
+		goldenFile(t, "testdata/"+d.UID+".alerts.yaml", rules, i == 0 && *update)
+		goldenFile(t, "testdata/"+d.UID+".alerts.promtool.yaml", cases, i == 0 && *update)
+	}
+}
+
+func goldenFile(t *testing.T, golden string, got []byte, write bool) {
+	t.Helper()
+	if write {
+		if err := os.WriteFile(golden, got, 0o644); err != nil {
+			t.Fatal(err)
 		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(string(want), string(got)); diff != "" {
+		t.Fatalf("%s (-want +got):\n%s", golden, diff)
 	}
 }
 

@@ -33,3 +33,50 @@ rows:
         unit: none
         queries:
           - expr: example_build_info{job=~"$job", instance=~"$instance"}
+alerts:
+  - name: ServiceDown
+    expr: up{job="JOB_NAME"} == 0
+    severity: critical
+    for: 2m
+    keep_firing_for: 1m
+    summary: '{{ $labels.instance }} is down'
+    description: 'Scrape result {{ $value }}'
+    labels:
+      owner: platform
+      region: '{{ $labels.zone }}'
+    tests:
+      fires:
+        input_series:
+          - series: 'up{job="JOB_NAME",instance="a",zone="west"}'
+            values: "0+0x4"
+          - series: 'up{job="JOB_NAME",instance="b",zone="east"}'
+            values: "0+0x4"
+        interval: 30s
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {job: JOB_NAME, instance: a, zone: west, region: west}
+            exp_annotations: {summary: a is down, description: Scrape result 0}
+          - exp_labels: {job: JOB_NAME, instance: b, zone: east, region: east}
+            exp_annotations: {summary: b is down, description: Scrape result 0}
+      silent:
+        input_series:
+          - series: 'up{job="JOB_NAME",instance="a",zone="west"}'
+            values: "1+0x2"
+        eval_time: 2m
+  - name: QueueGrowing
+    expr: sum(queue_depth) > 100
+    severity: warning
+    summary: Queue above capacity
+    description: Check worker throughput.
+    tests:
+      fires:
+        input_series:
+          - series: queue_depth
+            values: "101"
+        eval_time: 0s
+        exp_alerts: [{}]
+      silent:
+        input_series:
+          - series: queue_depth
+            values: "100"
+        eval_time: 0s

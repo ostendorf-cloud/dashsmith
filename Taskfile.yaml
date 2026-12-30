@@ -18,6 +18,8 @@ tasks:
       - check:commit-signatures
       - check:commit-signoff
       - check:commit-subjects
+      - check:alert-rules
+      - check:alert-tests
       - check:dashboards
       - check:go-build
       - check:go-fmt
@@ -137,6 +139,16 @@ tasks:
     cmds:
       - go build -o bin/dashsmith ./cmd/dashsmith
 
+  check:alert-rules:
+    desc: Validate the generated Prometheus rules
+    cmds:
+      - promtool check rules --lint=all --lint-fatal internal/render/testdata/*.alerts.yaml
+
+  check:alert-tests:
+    desc: Run the generated alert cases
+    cmds:
+      - promtool test rules internal/render/testdata/*.alerts.promtool.yaml
+
   check:dashboards:
     desc: Render and lint every dashboard fixture
     cmds:
@@ -144,7 +156,7 @@ tasks:
         set -eu
         out=$(mktemp -d)
         trap 'rm -rf "$out"' EXIT
-        go run ./cmd/dashsmith build -o "$out/render" internal/render/testdata/*.yaml
+        go run ./cmd/dashsmith build -o "$out/render" internal/render/testdata/service.yaml
         go run ./cmd/dashsmith build -o "$out/draft" internal/draft/testdata/*.yaml
         for file in "$out"/render/*.json "$out"/draft/*.json; do
           test -f "$file"

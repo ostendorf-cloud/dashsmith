@@ -77,6 +77,7 @@ func TestBuild(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, from, to, reason string }{
 		{"second", "", "", ""},
+		{"alert", "severity: critical", "severity: info", "alerts[0].severity"},
 		{"overflow", "height: 8", "height: 4294967295", "grid height exceeds"},
 		{"duplicate", "", "", "duplicate uid"},
 		{"invalid", "unit: reqps", "", "rows[0].panels[0].unit: required"},
@@ -463,4 +464,113 @@ func TestCheckURL(t *testing.T) {
 		t.Fatal(msg)
 	}
 	run(t, 0, "check", "--metrics", casesDir+"clean/service.prom", "-o", dir, input)
+}
+
+func TestAlertFiles(t *testing.T) {
+	const plain = "../check/testdata/clean/service.yaml"
+	const source = "../render/testdata/service.prom"
+	dir := t.TempDir()
+	separate := filepath.Join(dir, "rules")
+	run(t, 2, "build", "--alerts-dir=", fixture)
+	run(t, 2, "check", "--metrics", source, "--alerts-dir=", fixture)
+	run(t, 0, "build", "-o", dir, "--alerts-dir", separate, plain)
+	if _, err := os.Stat(separate); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	run(t, 0, "build", "-o", dir, fixture, plain)
+	run(t, 0, "check", "-o", dir, "--metrics", source, fixture)
+	run(t, 0, "build", "-o", dir, "--alerts-dir", separate, fixture)
+	args := []string{"check", "-o", dir, "--alerts-dir", separate, "--metrics", source, fixture}
+	run(t, 0, args...)
+	rules := filepath.Join(separate, "example-service.alerts.yaml")
+	tests := filepath.Join(separate, "example-service.alerts.promtool.yaml")
+	if err := os.WriteFile(rules, []byte("changed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(tests); err != nil {
+		t.Fatal(err)
+	}
+	msg := run(t, 1, args...)
+	if !strings.Contains(msg, rules) || !strings.Contains(msg, tests+" (missing)") || msg != run(t, 1, args...) {
+		t.Fatal(msg)
+	}
+	if err := os.Mkdir(tests, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, 1, args...); !strings.Contains(got, tests) || strings.Contains(got, "stale: "+tests) {
+		t.Fatal(got)
+	}
+	data, err := os.ReadFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stripped := filepath.Join(dir, "removed.yaml")
+	head, _, _ := bytes.Cut(data, []byte("\nalerts:"))
+	if err := os.WriteFile(stripped, head, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(t, 0, "build", "-o", dir, stripped)
+	got := run(t, 1, "check", "-o", dir, "--metrics", source, stripped)
+	if strings.Count(got, "(leftover)") != 2 || !strings.Contains(got, "not shown: queue_depth") {
+		t.Fatal(got)
+	}
+}
+
+func TestBuildProtectsInputs(t *testing.T) {
+	data, err := os.ReadFile("../check/testdata/clean/service.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"example-service.json", "example-service.alerts.yaml", "example-service.alerts.promtool.yaml"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			output := filepath.Join(dir, name)
+			if err := os.WriteFile(output, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			input := output
+			if strings.HasSuffix(name, ".promtool.yaml") {
+				input = filepath.Join(t.TempDir(), "other.yaml")
+				if err := os.Link(output, input); err != nil {
+					t.Fatal(err)
+				}
+			}
+			msg := run(t, 1, "build", "-o", dir, input, fixture)
+			if !strings.Contains(msg, input) || !strings.Contains(msg, name) {
+				t.Error(msg)
+			}
+			if got, err := os.ReadFile(input); err != nil || !bytes.Equal(got, data) {
+				t.Fatalf("input changed: %v", err)
+			}
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+				t.Fatalf("unexpected outputs: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
+func TestCheckAlertsThroughSymlinkParent(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "real", "sub")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(sub, link); err != nil {
+		t.Fatal(err)
+	}
+	alerts := link + "/.."
+	run(t, 0, "build", "-o", dir, "--alerts-dir", alerts, fixture)
+	args := []string{"check", "-o", dir, "--alerts-dir", alerts, "--metrics", "../render/testdata/service.prom", fixture}
+	run(t, 0, args...)
+
+	// Leave matching files at the path a lexical cleanup would select.
+	run(t, 0, "build", "-o", dir, fixture)
+	const rules = "example-service.alerts.yaml"
+	if err := os.WriteFile(filepath.Join(dir, "real", rules), []byte("changed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, 1, args...); !strings.Contains(got, "stale: "+alerts+string(os.PathSeparator)+rules) {
+		t.Fatal(got)
+	}
 }

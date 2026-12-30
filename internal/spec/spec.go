@@ -25,6 +25,7 @@ type Dashboard struct {
 	IgnoredMetrics          []string `yaml:"ignored_metrics,omitempty"`
 	ExternalMetrics         []string `yaml:"external_metrics,omitempty"`
 	Rows                    []Row
+	Alerts                  []Alert `yaml:",omitempty"`
 }
 
 // Row groups panels under a heading.
@@ -98,7 +99,7 @@ func (f field) object(keys ...string) map[string]field {
 	for _, k := range keys {
 		fields[k] = field{prefix + k, false, nil, f.problems}
 	}
-	if f.node.Kind != yaml.MappingNode {
+	if f.node == nil || f.node.Kind != yaml.MappingNode {
 		f.problem("expected mapping")
 		return fields
 	}
@@ -193,7 +194,7 @@ func (f field) patterns() []string {
 }
 
 func (f field) dashboard() Dashboard {
-	m := f.object("uid", "title", "description", "tags", "refresh", "time_from", "selector_metric", "ignored_metrics", "external_metrics", "rows")
+	m := f.object("uid", "title", "description", "tags", "refresh", "time_from", "selector_metric", "ignored_metrics", "external_metrics", "rows", "alerts")
 	d := Dashboard{
 		IgnoredMetrics: m["ignored_metrics"].patterns(), ExternalMetrics: m["external_metrics"].patterns(),
 		UID: m["uid"].required(), Title: m["title"].required(), Description: m["description"].required(),
@@ -205,6 +206,7 @@ func (f field) dashboard() Dashboard {
 	for _, t := range m["tags"].items(0, 0) {
 		d.Tags = append(d.Tags, t.value(""))
 	}
+	d.Alerts = m["alerts"].alerts(d.UID)
 	for _, r := range m["rows"].items(1, 0) {
 		rm := r.object("title", "panels")
 		row := Row{Title: rm["title"].required()}
