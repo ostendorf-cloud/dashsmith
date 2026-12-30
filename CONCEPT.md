@@ -4,6 +4,14 @@
 
 Store a Prometheus dashboard alongside the service it describes. Review changes to queries and panel settings in YAML without editing Grafana JSON by hand.
 
+To justify keeping a separate tool, dashsmith needs an advantage over the existing OpenTofu module and must meet five tests against hand-written Grafana JSON.
+
+1. Agents use at most half the median tokens to create a dashboard. All three builds work in Grafana without repair.
+2. Agents use at most half the median tokens to edit it. All three edits work and change only what the author asks for.
+3. A person with only the README reads and writes at most a third as many lines without knowing the Grafana schema.
+4. Before Grafana, people and agents get the file and location of each wrong metric, wrong unit and typo.
+5. At both 1920 and 2560 pixels, dashboards look at least as good and vary less across builds.
+
 ## Users
 
 Service developers write queries and describe what a change in a metric means. Operators can use the same dashboard with different Prometheus data sources.
