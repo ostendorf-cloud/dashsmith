@@ -1,6 +1,6 @@
 ---
 name: dashsmith
-description: Build and check Grafana dashboards from YAML and Prometheus metrics. Use when adding a service dashboard, updating queries, or checking committed JSON in CI.
+description: Build and check Grafana dashboards and alert rules from YAML and Prometheus metrics. Use when adding a service dashboard, updating queries, or checking committed JSON in CI.
 license: Apache-2.0
 ---
 
@@ -18,7 +18,7 @@ license: Apache-2.0
 
 ## Never
 
-- Never edit generated JSON by hand.
+- Never edit generated JSON or YAML by hand.
 - Never rebuild in CI before checking the committed files.
 
 ## Check
@@ -26,5 +26,12 @@ license: Apache-2.0
 - Run the read-only [CI check](https://github.com/ostendorf-cloud/dashsmith/blob/main/docs/01.getting-started/2.check.md) with the same output directory and all specs for the service together.
 - Run `dashsmith check --metrics service.prom -o dashboards example-service.yaml`.
 - Fail CI on drift or any other nonzero exit.
-- Correct the YAML locally and regenerate the JSON before checking again.
+- Correct the YAML locally and regenerate all outputs before checking again.
 - Package the checked, committed JSON with the service chart.
+
+## Optional alerts
+
+- Add `alerts` by hand with raw PromQL, `tests.fires` and `tests.silent`. Supply rendered expectations for templates.
+- Commit `example-service.alerts.yaml` and `example-service.alerts.promtool.yaml` beside the JSON. For a separate directory, pass the same `--alerts-dir` to build and check.
+- Run `promtool check rules --lint=all --lint-fatal dashboards/example-service.alerts.yaml` and `promtool test rules dashboards/example-service.alerts.promtool.yaml` in CI.
+- Write the runbook and replace `RUNBOOK_URL` during deployment. Remove both generated files when removing the last alert.
