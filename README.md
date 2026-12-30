@@ -76,6 +76,23 @@ export PATH="$HOME/.local/bin:$PATH"
 dashsmith version
 ```
 
+## 🧩 Agent skill
+
+Install the CLI separately with mise or a signed archive as described above. In your service repository, keep one `-a` per agent you use.
+
+```sh
+npx skills add ostendorf-cloud/dashsmith --skill dashsmith -a claude-code -a codex -a antigravity
+```
+
+For Claude Code, you can install the plugin instead.
+
+```sh
+claude plugin marketplace add ostendorf-cloud/dashsmith
+claude plugin install dashsmith@dashsmith
+```
+
+[Install and verify the skill](docs/02.guides/1.agent-skill.md) · [Skill installieren und prüfen](docs/de/02.guides/1.agent-skill.md)
+
 ## 🚀 Quick start
 
 Save this as `service.yaml`. Replace the metric names with ones your service exports.

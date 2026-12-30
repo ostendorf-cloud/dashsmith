@@ -1,0 +1,13 @@
+{
+  "name": "dashsmith",
+  "description": "Skill for using dashsmith in a service repository",
+  "owner": {
+    "name": "ostendorf-cloud"
+  },
+  "plugins": [
+    {
+      "name": "dashsmith",
+      "source": "./"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "dashsmith",
+  "version": "0.1.0",
+  "description": "Skill for building and checking Grafana dashboards with dashsmith",
+  "author": {
+    "name": "ostendorf-cloud"
+  },
+  "repository": "https://github.com/ostendorf-cloud/dashsmith",
+  "license": "Apache-2.0"
+}
