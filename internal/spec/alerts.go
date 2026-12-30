@@ -55,6 +55,9 @@ func (f field) alerts(uid string) []Alert {
 			m["severity"].problem("expected critical or warning")
 		}
 		labels := m["labels"].labelMap()
+		if _, ok := labels[model.MetricNameLabel]; ok {
+			m["labels"].problem("__name__ is reserved")
+		}
 		if _, ok := labels["severity"]; ok {
 			m["labels"].problem("severity is set by the rule")
 		}

@@ -39,6 +39,7 @@ func TestAlert(t *testing.T) {
 		{"description: No response", "", "description:"},
 		{"critical", "info", "severity:"},
 		{"team: api", "bad-key: api", "invalid label"},
+		{"team: api", "__name__: api", "labels: __name__ is reserved"},
 		{"team: api", "owner: ' '", "owner"},
 		{"team: api", "severity: warning", "severity"},
 		{"team: api", "team: 3", "expected string"},
