@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/prometheus/prometheus/promql/parser"
@@ -31,6 +30,11 @@ type Input struct {
 type Output struct {
 	Dir, Name string
 	Data      []byte
+}
+
+// Path preserves .. after a symlink so the filesystem resolves it as in os.OpenRoot.
+func (out Output) Path() string {
+	return out.Dir + string(os.PathSeparator) + out.Name
 }
 
 // Outputs lists the exact paths shared by build and check.
@@ -106,7 +110,7 @@ func safeSource(source string) string {
 }
 
 func compare(out Output) error {
-	file := filepath.Join(out.Dir, out.Name)
+	file := out.Path()
 	data, err := os.ReadFile(file) //nolint:gosec // The CLI supplies the directory and spec.Load validates the UID.
 	if errors.Is(err, os.ErrNotExist) {
 		if out.Data == nil {

@@ -165,8 +165,7 @@ func prepareOutput(out check.Output, inputs []specFile) error {
 	if err := os.MkdirAll(out.Dir, 0o750); err != nil {
 		return fmt.Errorf("create output directory: %w", err)
 	}
-	// Cleaning the path would change the meaning of .. after a symlink.
-	path := out.Dir + string(os.PathSeparator) + out.Name
+	path := out.Path()
 	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

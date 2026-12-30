@@ -548,3 +548,29 @@ func TestBuildProtectsInputs(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckAlertsThroughSymlinkParent(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "real", "sub")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(sub, link); err != nil {
+		t.Fatal(err)
+	}
+	alerts := link + "/.."
+	run(t, 0, "build", "-o", dir, "--alerts-dir", alerts, fixture)
+	args := []string{"check", "-o", dir, "--alerts-dir", alerts, "--metrics", "../render/testdata/service.prom", fixture}
+	run(t, 0, args...)
+
+	// Leave matching files at the path a lexical cleanup would select.
+	run(t, 0, "build", "-o", dir, fixture)
+	const rules = "example-service.alerts.yaml"
+	if err := os.WriteFile(filepath.Join(dir, "real", rules), []byte("changed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, 1, args...); !strings.Contains(got, "stale: "+alerts+string(os.PathSeparator)+rules) {
+		t.Fatal(got)
+	}
+}
